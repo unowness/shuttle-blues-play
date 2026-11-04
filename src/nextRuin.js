@@ -20,7 +20,7 @@ export const nextRuinQuestId = (stationId) => `ruin:${stationId}`;
 // The id of the ruin the story leads to now, or null.
 export function nextRuinId(world) {
   const L = world.ledger, stage = openingStage(world);
-  if (!L.restored.size || (stage !== null && stage !== REST)) return null;
+  if (world.questLink || !L.restored.size || (stage !== null && stage !== REST)) return null;
   for (const id of L.invested.keys()) {
     const def = ruinDef(id, L);
     if (def && !isRestored(L, def) && !sectorById(def.sectorId)?.hidden && sectorOpen(L, def.sectorId)) return id;

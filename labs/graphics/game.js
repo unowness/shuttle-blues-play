@@ -33,7 +33,7 @@ import { PIRATE_STYLE_IDS } from '../../src/pirateStyles.js';
 import { setSecretHole } from '../../src/secretHole.js';
 import { normalizeModel, PLACEHOLDER } from '../../src/asciiModel.js';
 import { TAU, deepFreeze } from '../../src/util.js';
-import { Storage } from '../../src/storage.js';
+import { Storage, memoryBackend } from '../../src/storage.js';
 import { createScaleState } from '../../src/visualScale.js';
 import { Feedback } from '../../src/feedback.js';
 import { GhostReplay } from '../../src/ghost.js';
@@ -74,6 +74,7 @@ import { createSaveKeeper } from './save-keeper.js';
 import { createCanvasFit } from './canvas-fit.js';
 import { createFrameLoop } from './frame-loop.js';
 import { installLabDrawer } from './lab-drawer.js';
+import { questOfPage, dressQuestPilot } from './quest-link.js';
 import { createSchemes } from './schemes.js';
 import { createSteering } from '../../src/steering.js';
 import { createGreeting, drawGreetAnswer } from './greeting.js';
@@ -128,7 +129,10 @@ export function createGame(env) {
   const LAB_SAVE = !GAME && (REVIEW || FOCUS_RUN || pageParams.get('save') === 'lab' || ['look', 'looks'].some((key) => pageParams.has(key)) ||
     ['placeQuests', 'startRuin', 'raid', 'quest', 'special', 'restored', 'pirateStyle'].some((key) => pageParams.has(key)) || pageParams.get('map') === 'all');
   const gameBackend = () => { try { return env.storage() || null; } catch { return null; } };
-  const saveBackend = LAB_SAVE ? createLabBackend() : gameBackend();
+  // One quest as a page of its own (clipper.html, labs/graphics/quest-link.js): its save a memory that goes with the page, so the game kept on
+  // this address is never read or written.
+  const QUEST_LINK = questOfPage(document);
+  const saveBackend = LAB_SAVE ? createLabBackend() : QUEST_LINK ? memoryBackend() : gameBackend();
   const tuningBackend = GAME ? null : createLabBackend();
   // `?startRuin=relay|halcyon|yard` (the lab, always on its own save) makes that one of the
   // start's three the broken one (src/sectors.js START_STATIONS), whatever the save held: to see each pilot's start.
@@ -156,7 +160,7 @@ export function createGame(env) {
   // The language the game's words are shown in (src/lang.js; SX, 2026-10-22): this browser's, ENGLISH unless the pause's GAMEPLAY > LANGUAGE
   // keeps РУССКИЙ; read before anything is drawn (the boot warms the Cyrillic letters when it is Russian). The lab's `?lang=ru|en` one for this
   // load, not kept (tools/lang-coverage.mjs plays the golden master's scenes in Russian with it).
-  loadLanguage(saveBackend);
+  loadLanguage(QUEST_LINK ? gameBackend() : saveBackend);
   if (!GAME && pageParams.has('lang')) useLanguage(pageParams.get('lang'));
   document.documentElement.lang = language.id;
 
@@ -194,7 +198,7 @@ export function createGame(env) {
   // The page's parts, handed to the modules cut from this file. Each reads what it needs from here when it runs; this file still
   // makes every part, in the order it always has. `labOpen`: the lab's drawer is open (the flight frozen); `labFresh`: no save was
   // loaded (a new pilot).
-  const game = { GAME, LAB_SAVE, REVIEW, pageParams, saveBackend, tuningBackend, canvas, announcementEl, nameInput, feedback, ghost,
+  const game = { GAME, LAB_SAVE, REVIEW, questLink: QUEST_LINK, pageParams, saveBackend, tuningBackend, canvas, announcementEl, nameInput, feedback, ghost,
     renderer, input, crt, sound, shade, motionPreference, labOpen: !GAME, labFresh: true, showDiag: false, pointerAsked: null,
     popupOnTop: null, lastHudLayout: null, hudCovered: false };
   // What the pause's rows, the router's keys and the notices do to the page itself (labs/graphics/page-actions.js): V, O, K, the look, the ship's
@@ -270,7 +274,8 @@ export function createGame(env) {
   // The finds are laid where they open, for each pilot his own (src/cachePlaces.js; SX, 2026-10-02: «тут нужно интереснее
   // сгенерировать логику»): a new game's four paints now, a save's opened finds that lie nowhere yet now, the rest as the
   // frontier opens them. A review link keeps the catalogue's places, as it keeps its droids and visitors off.
-  world.placeCaches = !REVIEW;
+  // (Nor does the page of one quest lay them: where they lie keeps its quest's places off, labs/graphics/quest-link.js.)
+  world.placeCaches = !REVIEW && !QUEST_LINK;
   // A new pilot gets a deal of his own: which souvenirs and paints come at the start, with the sectors and with the ruins.
   if (game.labFresh && !REVIEW) world.dealNew(world.rng('deal'));
   // And his own broken station of the start's three (src/sectors.js START_STATIONS; SX, 2026-10-02: «каждому игроку из 3 станций
@@ -286,7 +291,8 @@ export function createGame(env) {
   // lab's own save (its pilot is seeded with money and a cargo). A browser that keeps the opening skipped (src/prefs.js, the golden
   // master's scenarios) starts as it did before the chapter. A loaded save has its own record (World.restore; an older one a veteran's).
   if (game.labFresh && (!LAB_SAVE || FOCUS_RUN)) {
-    if (readOpening(saveBackend) === 'skip' && !FOCUS_RUN) skipOpening(world);
+    if (QUEST_LINK) dressQuestPilot(world);
+    else if (readOpening(saveBackend) === 'skip' && !FOCUS_RUN) skipOpening(world);
     else beginOpening(world);
   }
 
@@ -318,7 +324,7 @@ export function createGame(env) {
   game.beat = createTalkBeat(game);
   const notices = game.notices = createNotices(game);
   const screens = game.screens = createScreens(game);
-  const tabs = typeof env.BroadcastChannel === 'function' && storage.available
+  const tabs = typeof env.BroadcastChannel === 'function' && storage.available && !QUEST_LINK
     ? watchOlderTabs({
       channel: new env.BroadcastChannel(tabsChannelName(LAB_SAVE ? 'lab' : 'game')),
       id: storage.id,

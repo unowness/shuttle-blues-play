@@ -40,6 +40,7 @@ import { createTitleFinal, advanceTitleFinal, drawTitleFinal, bindTitleMenu } fr
 import { createTitleMenu } from './title-menu.js';
 import { stepCursor, drawCursor } from './cursor.js';
 import { applyReviewLinks } from './lab-drawer.js';
+import { meetQuest } from './quest-link.js';
 import { drawHelmet } from './helmet.js';
 
 const BOOT_BUDGET_MS = 6;               // of a frame's time the load may take
@@ -187,6 +188,8 @@ export function createPageBoot(game, page, { saves, respawnFx, followPixelRatio,
     announcementEl.textContent = '';
     // The lab's review links (labs/graphics/lab-drawer.js; none in the game).
     reviewLinks(game);
+    // One quest as a page of its own: its ship stands in sight from the first frame (labs/graphics/quest-link.js).
+    if (game.questLink) meetQuest(game);
     if (page.bootFailed.length) notices.toast(`sprite missing: ${page.bootFailed.join(', ')}`, 'danger');
     else if (page.bootModelNote) notices.toast(page.bootModelNote);
     if (storage.held) saves.warnHeld();

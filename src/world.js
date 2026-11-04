@@ -384,6 +384,8 @@ export class World {
     this.specialLook = undefined;
     this.specialSerial = 0;
     this.autoSpecials = false;
+    // The page of one quest (labs/graphics/quest-link.js): nothing but that quest leads the pilot (src/nextRuin.js).
+    this.questLink = false;
     // Service droids (src/droids.js): in memory only, like pirates. `droidIn` counts down
     // the seconds of flight until the next one comes. They come by themselves only where the
     // page says so (`autoDroids`, the game's page); a World built by a check or a tool has none
