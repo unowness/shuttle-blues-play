@@ -27,8 +27,10 @@ export function terraRecord(world, sectorId) {
 }
 
 // A place for it: an open grid sector a sector or two from `from` (the grid's rows and columns), never the pilot's own, in a drawn order; in
-// it a clear spot as far from the catalogue's bodies as its cushion and `clear` u more, and from the open quests' places and the caches laid
-// (CONFIG.quests.apart from each). Null when none has one.
+// it a clear spot as far from the catalogue's bodies, finds among them, as its cushion and `clear` u more, from the caches laid for this pilot
+// as from the catalogue's finds, and from the open quests' places CONFIG.quests.apart. Null when none has one. (The caches laid kept the quests'
+// 4,500 u until 2026-11-09, SX's «Да, чини»: with every cache of the deal laid, a look found TERRA no place in 0 % of 40 pilots' tries at
+// CLIPPER's own gate of two ruins restored, about 11 % at eight, so CLIPPER could not be met and held the round, src/specials.js.)
 export function terraSpot(world, from, rng) {
   const s0 = sectorById(from);
   if (!s0) return null;
@@ -41,9 +43,10 @@ export function terraSpot(world, from, rng) {
   }
   for (let i = near.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [near[i], near[j]] = [near[j], near[i]]; }
   // (And off the caches laid for this pilot already: a place drawn for one is no catalogue's.)
-  const avoid = [...world.questPlaces(), ...[...world.ledger.placed.values()].map((p) => gridPoint(p.sector, p.x, p.y)).filter(Boolean)];
+  const clear = TERRA.radius + CONFIG.planet.orbit.height + C.clear;
+  const caches = [...world.ledger.placed.values()].map((p) => gridPoint(p.sector, p.x, p.y)).filter(Boolean);
   for (const s of near) {
-    const spot = clearSpot(s.id, rng, { clear: TERRA.radius + CONFIG.planet.orbit.height + C.clear, edge: C.edge, avoid });
+    const spot = clearSpot(s.id, rng, { clear, edge: C.edge, avoid: world.questPlaces(), keepOff: { places: caches, by: clear } });
     if (spot) return { sector: s.id, x: spot.x, y: spot.y };
   }
   return null;

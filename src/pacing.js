@@ -224,13 +224,18 @@ export function raidGapFor(restored, rng) {
 // friend's NOTES 0 / 6 after the whole game). A ship still waiting for its stations is passed over this time round (since every pilot's
 // order is his own, SX, 2026-10-21: «а давай перемешаем порядок, чтобы у всех юзеров было в разном порядке»: a ship that waits for four
 // would otherwise hold the rest back) and comes when they are. Null when none can come, or once all are held.
-export function nextSpecial(notes, last = null, { restored = Infinity, order = null } = {}) {
-  const table = Q().special.order, ids = order ?? table.map(([id]) => id), from = ids.indexOf(last) + 1;
+export const nextSpecial = (notes, last = null, options = {}) => roundOf(notes, last, options)[0] ?? null;
+// Every ship that may come now, in the round's turn from the one after `last` (nextSpecial's rule): the first is the next; a ship the pilot's
+// sector has no quest for this time (src/specials.js offerSpecial: CLIPPER with no place for TERRA, SERENITY with no station two sectors off)
+// gives its look to the one after it, as one waiting for its stations does, and comes when it can (SX, 2026-11-09: «Да, чини»: CLIPPER with no
+// place held every ship behind it in the pilot's order).
+export function roundOf(notes, last = null, { restored = Infinity, order = null } = {}) {
+  const table = Q().special.order, ids = order ?? table.map(([id]) => id), from = ids.indexOf(last) + 1, out = [];
   for (let k = 0; k < ids.length; k++) {
     const id = ids[(from + k) % ids.length], row = table.find(([x]) => x === id);
-    if (row && !notes.has(id) && restored >= row[1]) return { id, restored: row[1], pay: row[2] };
+    if (row && !notes.has(id) && restored >= row[1]) out.push({ id, restored: row[1], pay: row[2] });
   }
-  return null;
+  return out;
 }
 // A pilot's own order of the round: the config's ships shuffled by `rng` (src/pilotDeal.js dealSpecials).
 export function dealSpecialOrder(rng) {

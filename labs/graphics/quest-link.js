@@ -1,6 +1,6 @@
 // One reference ship's quest as a page of its own, to send a friend (SX, 2026-11-04: «специальную для друга именно на квест с roxee и kwlsk»,
 // «публичную ссылку»): clipper.html, the game's page with `data-quest="clipper"`. The game as it is, its title and its NEW GAME, but for its
-// pilot: made up at every load (the opening skipped, the radio his, `RESTORED` ruins restored, no caches laid: game.js),
+// pilot: made up at every load (the opening skipped, the radio his, `RESTORED` ruins restored),
 // the save a memory that goes with the page (game.js), so the friend's own game on the same address is never read or written. The flight
 // begins on open ground with the ship standing in sight, waiting for as long as it takes. Nothing else asks for the pilot meanwhile: no
 // squad by itself, no other reference ship, no ruin to restore next (src/nextRuin.js reads `world.questLink`); the quest's own pirates come.
@@ -19,7 +19,7 @@ import { visitScene } from './scenes.js';
 const RESTORED = 3;
 // How long the ship waits, s of the pilot's clock: a day, where one in the game goes after CONFIG.quests.special.stay.
 const WAITS = 86400;
-// The draws for its place and its quest's: nearly every one comes here, with no caches laid (game.js) to keep them off.
+// The draws for its place and its quest's: nearly every one comes here.
 const TRIES = 40;
 
 // The quest this page is for, or null: the game's own page has none, and the lab's reads its links instead (`?special=`).

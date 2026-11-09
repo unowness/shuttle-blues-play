@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 import { clearSpot } from './spots.js';
 import { wreckDebris } from './debris.js';
 import { clamp, TAU } from './util.js';
-import { factsOfWorld, nextSpecial, specialDue, specialPay } from './pacing.js';
+import { factsOfWorld, roundOf, specialDue, specialPay } from './pacing.js';
 import { SPECIALS, specialById, specialModel, specialSize, drawModel, drawFlown, drawParked, brokenShare } from './specialShips.js';
 import { CRAFT_ART } from './trafficArt.js';
 import { HANDLERS } from './specialQuests.js';
@@ -89,13 +89,15 @@ function findSite(world, near, { areas = [], fallback = true } = {}) {
 }
 
 // A ship comes to stand, if one fits: `id` names it (the lab), else the next of the round (src/pacing.js nextSpecial: after
-// the one whose turn ended last, the first whose note the pilot does not hold). It needs a place and a quest from here (its plan); with none, it is tried again
-// at the next look, from wherever the pilot is then. Returns the special, or null.
+// the one whose turn ended last, the first whose note the pilot does not hold). It needs a place and a quest from here (its plan); with none, the
+// next of the round is tried in the same look (src/pacing.js roundOf), and it comes again in its turn. Returns the special, or null.
 export function offerSpecial(world, { id = null, near = false } = {}) {
   if (world.special || world.sector.hidden) return null;
   const rng = world.rng('quest'), C = S();
-  const next = id ? null : nextSpecial(world.pilot.notes, world.pilot.lastSpecial, { restored: factsOfWorld(world).restored, order: world.pilot.specialOrder });
-  const pool = SPECIALS.filter((sp) => (id ? sp.id === id && !world.pilot.notes.has(sp.id) : sp.id === next?.id));
+  // (The round's ships in turn: one with no quest from here gives the look to the next, src/pacing.js roundOf.)
+  const pool = id ? SPECIALS.filter((sp) => sp.id === id && !world.pilot.notes.has(sp.id))
+    : roundOf(world.pilot.notes, world.pilot.lastSpecial, { restored: factsOfWorld(world).restored, order: world.pilot.specialOrder })
+      .map((r) => SPECIALS.find((sp) => sp.id === r.id)).filter(Boolean);
   for (const sp of pool) {
     let site = null, plan = null;
     const areas = near ? [] : contentAreas('reference-ship', world.ledger, { sectorId: world.sector.id, variant: sp.id });

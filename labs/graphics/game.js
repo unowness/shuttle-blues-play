@@ -274,8 +274,7 @@ export function createGame(env) {
   // The finds are laid where they open, for each pilot his own (src/cachePlaces.js; SX, 2026-10-02: «тут нужно интереснее
   // сгенерировать логику»): a new game's four paints now, a save's opened finds that lie nowhere yet now, the rest as the
   // frontier opens them. A review link keeps the catalogue's places, as it keeps its droids and visitors off.
-  // (Nor does the page of one quest lay them: where they lie keeps its quest's places off, labs/graphics/quest-link.js.)
-  world.placeCaches = !REVIEW && !QUEST_LINK;
+  world.placeCaches = !REVIEW;
   // A new pilot gets a deal of his own: which souvenirs and paints come at the start, with the sectors and with the ruins.
   if (game.labFresh && !REVIEW) world.dealNew(world.rng('deal'));
   // And his own broken station of the start's three (src/sectors.js START_STATIONS; SX, 2026-10-02: «каждому игроку из 3 станций

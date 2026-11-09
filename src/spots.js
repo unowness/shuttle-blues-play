@@ -45,9 +45,10 @@ export function nearPlaces(sectorId, fx, fy, places, apart = CONFIG.quests.apart
 // A clear place in a sector, as fractions of it: inside the middle (`edge` of the sector off each side), `clear` u from
 // its stations (their safe radius, 900 u, counts as theirs), planets (and their cushion), holes, caches and signals. With
 // `away` ({ x, y, by } in this sector's units) also `by` u from that point, the pilot's, so what is made does not
-// appear in view; with `avoid` (grid points: the open quests' places, World.questPlaces) CONFIG.quests.apart u from each.
+// appear in view; with `avoid` (grid points: the open quests' places, World.questPlaces) CONFIG.quests.apart u from each; with `keepOff`
+// ({ places, by }: grid points) `by` u from each of those.
 // Null when 80 tries find nothing.
-export function clearSpot(sectorId, rng, { clear, edge = 0.12, away = null, avoid = null, areas = [], fallback = true } = {}) {
+export function clearSpot(sectorId, rng, { clear, edge = 0.12, away = null, avoid = null, keepOff = null, areas = [], fallback = true } = {}) {
   const sector = sectorById(sectorId);
   if (!sector) return null;
   const things = [
@@ -64,6 +65,7 @@ export function clearSpot(sectorId, rng, { clear, edge = 0.12, away = null, avoi
     const x = p.x * W, y = p.y * H;
     return !(away && Math.hypot(away.x - x, away.y - y) <= away.by) &&
       !(avoid?.length && nearPlaces(sectorId, p.x, p.y, avoid)) &&
+      !(keepOff?.places.length && nearPlaces(sectorId, p.x, p.y, keepOff.places, keepOff.by)) &&
       things.every(t => Math.hypot(t.x - x, t.y - y) > t.r + clear);
   };
   const preferred = areas.filter(a => a.sectorId === sectorId && a.radius > 0);
