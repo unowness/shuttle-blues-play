@@ -211,7 +211,8 @@ export const FLIGHT = {
       // The time in the air shorter (SX, 2026-10-07: «возмоность лететь в прыжке я бы сделал покороче»), then, told that 1.05 s left no
       // room for two figures (FLIP 0.54 + SPIN 0.58 s from 0.1 s after the take-off: 1.22 s), «давай тогда под 1.20 подгоним, до ближайшей
       // в большую сторону»: the longest hang 1.4 -> 1.25 s, `perSpeed` 1/625 -> 1/795 (at 999 u/s 1.25 s, at 800 1.28 -> 1.01 s, at 600
-      // 0.96 -> 0.75 s); the scale's zones as they were.
+      // 0.96 -> 0.75 s); the scale's zones as they were. Kept when the tops went to 1,200 (2026-12-02): the jump at every speed as SX tuned
+      // it, the longest hang from 994 u/s up (in proportion, 1 / 955, a jump at 999 would hang the 1.05 s SX found too short for two figures).
       J2: { code: 'J2', name: 'SHORT', perSpeed: 1 / 795, hang: [0.3, 1.25], top: 0.08, figure: 0.75,
         weights: { FLIP: 3, SPIN: 3, ROLL: 2, PLAIN: 2 }, repeat: 0.5, scale: { window: 0.5, from: 0.1, red: 0.12, drop: 0.1 } },
     },

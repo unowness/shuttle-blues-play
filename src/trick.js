@@ -68,8 +68,9 @@ export function heightOnClock(airLog, time) {
 export const LIFT = Object.freeze({ x: 0, y: 0, grow: 0.225 });
 export const liftOffset = (h, radius) => ({ dx: LIFT.x * radius * h, dy: LIFT.y * radius * h, grow: 1 + LIFT.grow * h });
 
-// How long a jump taken at `speed` u/s may stay up, rise included.
-export const hangOf = (preset, speed) => clamp(speed * preset.perSpeed, preset.hang[0], preset.hang[1]);
+// How long a jump taken at `speed` u/s may stay up, rise included; `share` the flown hull's own (src/chassis.js `jump`: CLIPPER's 1.2,
+// SX 2026-12-02: «побольше прыгает»), the preset's hang times it at every speed.
+export const hangOf = (preset, speed, share = 1) => clamp(speed * preset.perSpeed, preset.hang[0], preset.hang[1]) * share;
 // A figure's length, s: its base, the preset's share, and the pace (FLIGHT.trick.figures.pace).
 export const figureLength = (preset, kind) => FIGURES[kind] * preset.figure * T.figures.pace;
 
@@ -135,7 +136,7 @@ export function takeOff(world, by = 0) {
   // The speed it truly has: a jump taken while the last one's top speed is still going back off starts from under it (else a chain
   // of jumps would ratchet the speed up a little each time).
   const v0 = Math.max(0, Math.hypot(ship.vx, ship.vy) - (world.landing?.left ?? 0));
-  world.air = { t: 0, v0, hang: hangOf(P, v0), letGo: null, release: null, figs: [], asks: [], swing: 0, swingV: 0, bounces: 0, start: world.time,
+  world.air = { t: 0, v0, hang: hangOf(P, v0, ship.params().jump ?? 1), letGo: null, release: null, figs: [], asks: [], swing: 0, swingV: 0, bounces: 0, start: world.time,
     lastStep: world.time, by };
   world.landing = null;
   // The figures drawn ahead now, so the scale knows the next one before E (their own stream: drawn now or at E, the same figures).

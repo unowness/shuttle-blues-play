@@ -184,16 +184,18 @@ export const QUESTS = {
       invuln: 2.4,
       // The timed runs' paces (`speed`) and the X-WING's `time` follow the ships' tops: 380 and 260 until the world and the ships slowed (W2),
       // 285 and 195 and 160 s until the tops went to 0.85 of that, and 242, 166 and 188 s until 0.8 of it (2026-10-05), and 228, 156 and
-      // 200 s until 0.9 of it, and 257, 176 and 178 s until 0.999 of it (2026-10-06): a run's clock as fair as it was.
+      // 200 s until 0.9 of it, and 257, 176 and 178 s until 0.999 of it (2026-10-06), and 285, 195 and 160 s until 1.2 of it (2026-12-02):
+      // a run's clock as fair as it was. Not the MYSTERY MACHINE's pace: its trails' bends bound it, not the top (its clock was measured on
+      // a bot steering at up to 500 u/s), and SX had just made the run much easier (below).
       // `road`: when the crew's exchange of the way comes (src/specialShips.js words.road; the text pass of 2026-10-24): the DELOREAN's once that
       // share of its clock has gone, SERENITY's once its hull is down to that share (its plating seen going: src/specialShips.js brokenShare
       // from 0.7), the X-WING's first that many s into the run, the MYSTERY MACHINE's once that many snacks are in.
-      delorean: { speed: 285, slack: 15, minLeg: spread(7000), maxLeg: spread(13000), road: 0.35 },
+      delorean: { speed: 342, slack: 15, minLeg: spread(7000), maxLeg: spread(13000), road: 0.35 },
       swordfish: { waves: [3, 4, 4, 4], arrive: 1100, pause: 3 },
       express: { cars: 3, minLeg: spread(2500), maxLeg: spread(11000), loadTop: 0.85 },
       falcon: { waves: [4, 4, 4, 4], arrive: 1400, ring: 1500, overlap: 2 },
-      serenity: { speed: 195, slack: 20, hullEnd: 0.05, road: 0.55 },
-      xwing: { time: 160, minLeg: spread(9000), maxLeg: spread(20000), spawnEvery: [6, 10], squad: 2, cap: 6, road: 3 },
+      serenity: { speed: 234, slack: 20, hullEnd: 0.05, road: 0.55 },
+      xwing: { time: 133, minLeg: spread(9000), maxLeg: spread(20000), spawnEvery: [6, 10], squad: 2, cap: 6, road: 3 },
       // The MYSTERY MACHINE's run (src/specialQuests.js scooby, src/scoobySnacks.js; SX, 2026-10-21: «давай надо собрать 75 минимум из 100,
       // надо еще таймер подобрать удобный», «Таймер на весь квест»): `trails` trails of `per` snacks, `gap` u apart along each, laid in the
       // sector where the van stands (each a walk of `legs` legs `leg` u long, bending up to `turn` rad, its snacks `clear` u off every

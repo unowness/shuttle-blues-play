@@ -26,6 +26,15 @@ export const CHARM_NONE = 'none';
 // p карточка пилота», «L оставить письмо»): the screen filter, the controls list, the map, the pilot card and the sign, each its key said once.
 export const SKILL_IDS = Object.freeze(['thrust', 'steer', 'brake', 'fire', 'drift', 'jump', 'trick', 'display', 'help', 'map', 'card', 'sign']);
 
+// What the pilot can put on and has not looked at yet (SX, 2026-12-02: «Никак не подсвечиваем, знаешь, когда появляется новая краска, кокпит,
+// лук интерфейса ... Давай, когда там появляется новое, там будет ... зеленая точка ... слева от надписи», «и в то же время зеленая точка должна
+// быть на новой покраске»): by kind, the ids got since, a green dot on their row of the pilot card and on the thing itself
+// (labs/graphics/windows.js drawPilotCard). A paint, a cockpit, an interface look, a souvenir kind (a charm to hang) and a pointer are new
+// when they are got; one is seen once it has been its row's value and the pilot stepped past it or closed the card (labs/graphics/screens.js),
+// and the pause's GRAPHICS page left sees its looks, paints and pointers (labs/graphics/pause.js). In the save (`fresh`) only while something is
+// new: a save from before it has nothing new, whatever it owns.
+export const FRESH_KINDS = Object.freeze(['paint', 'cockpit', 'look', 'charm', 'cursor']);
+
 // Every station there is, for the hellos heard (`greeted`).
 const STATION_IDS = new Set(SECTORS.flatMap((s) => (s.stations ?? []).map((st) => st.id)));
 
@@ -99,6 +108,39 @@ export class Pilot {
     // The stations whose person's hello the pilot has heard (src/stationTalk.js; SX, 2026-10-24: «Пусть приветствие станции звучит один раз за
     // игру: услышал — больше TALK ради него не появляется»): said once in the whole game, never again.
     this.greeted = new Set();
+    // What is new and not seen yet, by FRESH_KINDS (above).
+    this.fresh = Object.fromEntries(FRESH_KINDS.map((k) => [k, new Set()]));
+  }
+
+  // Something got that the pilot can put on (FRESH_KINDS): new until seen.
+  noteFresh(kind, id) {
+    if (this.fresh[kind] && id != null) this.fresh[kind].add(id);
+  }
+  isFresh(kind, id) { return !!this.fresh[kind]?.has(id); }
+  hasFresh(kind) { return (this.fresh[kind]?.size ?? 0) > 0; }
+  // Seen: true when it was new.
+  see(kind, id) { return !!this.fresh[kind]?.delete(id); }
+  // Everything of a kind seen at once (the pause's GRAPHICS page left): true when something was new.
+  seeAll(kind) {
+    const had = this.hasFresh(kind);
+    this.fresh[kind]?.clear();
+    return had;
+  }
+
+  // A paint got (a cache, a reference ship's run): owned for good, and new. True when it was not owned (STANDARD always is).
+  grantPaint(id) {
+    if (id === 'standard' || !paintById(id) || this.paints.has(id)) return false;
+    this.paints.add(id);
+    this.noteFresh('paint', id);
+    return true;
+  }
+
+  // A reference ship's cockpit scheme got: owned for good, and new. True when it was not owned.
+  grantCockpit(id) {
+    if (!SPECIAL_IDS.includes(id) || this.cockpits.has(id)) return false;
+    this.cockpits.add(id);
+    this.noteFresh('cockpit', id);
+    return true;
   }
 
   // A station's hello heard (its talk ended, labs/graphics/talk-beat.js): true when it was not heard before.
@@ -144,6 +186,7 @@ export class Pilot {
   // before the charm) has the newest found hang. Nothing for a pilot with none: the first find hangs by charmFound.
   settleCharm(collection) {
     if (this.charm !== null && this.charm !== CHARM_NONE && !collection.discovered.has(this.charm)) this.charm = null;
+    for (const id of this.fresh.charm) if (!collection.discovered.has(id)) this.fresh.charm.delete(id);   // new only while owned
     if (this.charm === null) this.charm = collection.kindsFound().at(-1) ?? null;
   }
 
@@ -157,6 +200,7 @@ export class Pilot {
   grantCursor(id) {
     if (!isCursorId(id) || id === START_CURSOR || this.cursors.has(id)) return false;
     this.cursors.add(id);
+    this.noteFresh('cursor', id);
     return true;
   }
 
@@ -174,6 +218,7 @@ export class Pilot {
   grantLook(id) {
     if (!isLookId(id) || START_LOOKS.includes(id) || this.looks.has(id)) return false;
     this.looks.add(id);
+    this.noteFresh('look', id);
     return true;
   }
 
@@ -212,6 +257,8 @@ export class Pilot {
       // Written only once a hint has been said, a station's hello heard, a reference ship has stood: a pilot with none writes the save it always wrote.
       ...(this.taught.size ? { taught: SKILL_IDS.filter((id) => this.taught.has(id)) } : null),
       ...(this.greeted.size ? { greeted: [...this.greeted].sort() } : null),
+      ...(FRESH_KINDS.some((k) => this.hasFresh(k))
+        ? { fresh: Object.fromEntries(FRESH_KINDS.filter((k) => this.hasFresh(k)).map((k) => [k, [...this.fresh[k]].sort()])) } : null),
       ...(this.lastSpecial ? { lastSpecial: this.lastSpecial } : null),
       ...(this.specialOrder ? { specialOrder: [...this.specialOrder] } : null),
       ...(this.bossDefeated ? { bossDefeated: true } : null) };
@@ -272,6 +319,11 @@ export class Pilot {
     for (const id of Array.isArray(raw.taught) ? raw.taught : []) p.teach(id);
     // The hellos heard: only stations the catalogue still has.
     for (const id of Array.isArray(raw.greeted) ? raw.greeted : []) p.greet(id);
+    // What is new: only things the pilot owns (a souvenir kind the catalogue has: that it is found is settled with the collection).
+    const owns = { paint: (id) => p.paints.has(id), cockpit: (id) => p.cockpits.has(id), look: (id) => p.looks.has(id),
+      charm: (id) => !!collectibleDef(id), cursor: (id) => p.cursors.has(id) };
+    const fresh = raw.fresh && typeof raw.fresh === 'object' ? raw.fresh : {};
+    for (const k of FRESH_KINDS) for (const id of Array.isArray(fresh[k]) ? fresh[k] : []) if (typeof id === 'string' && owns[k](id)) p.noteFresh(k, id);
     return p;
   }
 }

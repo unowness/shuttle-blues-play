@@ -236,9 +236,10 @@ export function settleFind(ledger, collection, pilot, f) {
   if (f.kind === 'souvenir') {
     const inst = collection.grant(f.content, { source: f.id });
     pilot.charmFound(f.content);        // the first souvenir hangs from the locator at once (labs/graphics/charm.js)
+    if (inst.isNew) pilot.noteFresh('charm', f.content);   // a kind not had: a charm to hang, new on the card (src/pilot.js FRESH_KINDS)
     Object.assign(result, { instanceId: inst.id, isNew: inst.isNew, slot: inst.slot });
   } else {
-    pilot.paints.add(f.content);
+    pilot.grantPaint(f.content);
     pilot.wearPaint(f.content);
   }
   ledger.found.set(f.id, { content: f.content, kind: f.kind, price });

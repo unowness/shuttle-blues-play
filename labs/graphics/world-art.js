@@ -7,8 +7,7 @@ import { Pirate, PIRATE_INKS } from '../../src/pirates.js';
 import { rebuiltShare } from '../../src/ruins.js';
 import { floatOf, floatPhases, floatPose } from '../../src/float.js';
 import { drawBossArt } from './boss-art.js';
-import { paintInk, paintedHull, paintedMotion, LAMP } from '../../src/paint.js';
-import { SPECIAL_INKS } from '../../src/specialShips.js';
+import { paintedHull, paintedMotion, SHIP_MATERIALS, shipRoleInk } from '../../src/paint.js';
 import { keptDraw } from '../../src/grade.js';
 import { ROLES } from '../../src/roles.js';
 import { createShipMotion, stepShipMotion, drawShipMotion, glassDraws, bankDraws, wingFlip, WING_GLYPHS, MOTION_INKS } from './ship-motion.js';
@@ -35,25 +34,16 @@ export { BLOCK_TONES, planetTones, ROCK_EDGE, ROCK_INKS, ROCK_LIT, ROCK_SHADE, S
 export const unassignedMaterials = new Set();
 // The palette's inks as a set: a lookup per glyph, not an array made per glyph (perf audit, 2026-09-30).
 export const ROLE_INKS = new Set(Object.values(ROLES));
-const shipMaterials = new Map([
-  ['#6f74c0', 'material'], ['#b9a5f0', 'highlight'], ['#f0a5c0', 'structure'],
-  ['#5ce422', 'engine'], ['#f576c7', 'structure'], ['#eacbee', 'highlight'],
-  ['#e8edf2', 'material'], ['#7fd1c8', 'structure'],
-  ['#ffd27f', 'caution'], ['#ff9d4d', 'caution'], ['#e2603a', 'danger'],
-  // A hero look's lamp or pod (src/shipLooks.js, src/paint.js LAMP): the paint's jets, the highlight in STANDARD.
-  [LAMP, 'lamp'],
-]);
+// The authored colours' roles (src/paint.js SHIP_MATERIALS, the card's ship reads them too since 2026-12-02).
+const shipMaterials = SHIP_MATERIALS;
 // `paint` is the pilot's paint (src/paint.js): it recolours the hull, the glass,
 // the structure and the engine at rest and burning; the warning inks stay. `livery`: a set of colours (lower case) that pass as
 // they are, the ship's own: SCOOTY JR.'s (src/loaner.js LOANER_LIVERY), whose lamp is a colour the roles would read as caution.
+// The reference ships' own colours (src/specialShips.js), a borrowed ship's debris among them, pass as they are (src/paint.js shipRoleInk);
+// a colour no role knows is noted and drawn as the material.
 export function shipInk(color, active = false, paint = null, livery = null) {
-  if (livery?.has(color?.toLowerCase())) return color;
-  const role = shipMaterials.get(color?.toLowerCase());
-  if (role === 'engine') return active ? paintInk(paint, 'engineActive', ROLES.driveActive) : paintInk(paint, 'engine', ROLES.structure);
-  if (role === 'lamp') return paintInk(paint, 'jets', ROLES.highlight);
-  if (role) return paintInk(paint, role, ROLES[role]);
-  // The reference ships' own colours (src/specialShips.js), a borrowed ship's debris among them, pass as they are.
-  if (ROLE_INKS.has(color) || SPECIAL_INKS.has(color)) return color;
+  const ink = shipRoleInk(color, active, paint, livery);
+  if (ink !== null) return ink;
   unassignedMaterials.add(`ship:${color}`);
   return ROLES.material;
 }

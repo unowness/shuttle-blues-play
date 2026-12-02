@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { clamp, TAU, easeOutQuad } from './util.js';
-import { resolveChassis, DEFAULT_CHASSIS, dangerSpeedOf, thrustShare, bodyRadius } from './chassis.js';
+import { resolveChassis, DEFAULT_CHASSIS, dangerSpeedOf, thrustShare, bodyRadius, flownChassis } from './chassis.js';
 
 export class Ship {
   constructor(model, chassisId = DEFAULT_CHASSIS) {
@@ -122,12 +122,12 @@ export class Ship {
   // Rotation that maps model space (art points up) onto the heading.
   get facing() { return this.angle + Math.PI / 2 + this.model.baseRotation; }
 
-  // The chassis itself: no allocation per step, and no path by which a model
-  // file reaches these numbers. A cup of coffee (`boostTop`) raises its top to that, its push grown in the same share (SX, 2026-10-23:
+  // The chassis itself, or the profile its look flies with (src/chassis.js LOOK_FLIGHT: the STANDARD in CLIPPER): no allocation per step,
+  // and no path by which a model file reaches these numbers (a look reaches them only through a row the chassis wrote). A cup of coffee (`boostTop`) raises its top to that, its push grown in the same share (SX, 2026-10-23:
   // «давай при кофе просто увеличивать до 1280»), so every reader of the top (the danger speed, the gauges, the reverse) follows; the turn
   // and the brakes are the chassis's; a hull already as fast keeps its own.
   params() {
-    const c = this.chassis, top = this.boostTop;
+    const c = flownChassis(this.chassis, this.model?.id), top = this.boostTop;
     if (!(top > c.maxSpeed)) return c;
     const b = this.boosted;
     if (b?.of === c && b.top === top) return b.profile;

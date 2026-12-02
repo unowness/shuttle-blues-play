@@ -48,6 +48,9 @@ export const DEFAULT_SHIP_LOOK = 'modern';
 // The hangar's ship whose drawing a look is.
 export const HULL = 'standard';
 export const shipLookById = (id) => SHIP_LOOKS.find((l) => l.id === id) ?? null;
+// The file id of a look's drawing (ships/<id>.json, its `id`: ships/SCHEMA.md), the key of src/chassis.js's LOOK_BODIES and LOOK_FLIGHT; null
+// for no look. Known without the file loaded, so the hangar can show how a look flies before its drawing is here.
+export const lookDrawing = (id) => shipLookById(id)?.model.match(/^ships\/(.+)\.json$/)?.[1] ?? null;
 
 // The looks' drawings, once the page has loaded them (presentation only, as src/hangar.js keeps the ships').
 const models = new Map();

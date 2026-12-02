@@ -2,7 +2,8 @@ import { CONFIG } from './config.js';
 import { formatCR } from './ruins.js';
 import { fitText } from './interface.js';
 import { UI, uiPanel, centredWindow, windowRoom, frameInk } from './uiGrid.js';
-import { resolveChassis } from './chassis.js';
+import { resolveChassis, flownChassis } from './chassis.js';
+import { FLIGHT } from './flightConfig.js';
 import { clockText } from './contracts.js';
 import { SHIPS, CREW_SHIPS, shipById, shipLimits, shipModel } from './hangar.js';
 import { SHIP_LOOKS, DEFAULT_SHIP_LOOK, HULL, lookOpen, shipLookById } from './shipLooks.js';
@@ -24,18 +25,23 @@ const frame = () => CONFIG.hud.frame;
 
 // What a ship can do, as the rows show it, from its chassis and its limits: the
 // top speed, how quickly it turns, hull points, tank, and how long the tank
-// lasts at full thrust (its range).
-export function shipStats(id) {
+// lasts at full thrust (its range); then its gun's shots a second and its longest jump, in s (SX, 2026-12-02, CLIPPER's own: «побыстрее
+// у него стрельба», «побольше прыгает»). `drawingId`: the drawing it wears (a look's file id, src/shipLooks.js lookDrawing), whose row in
+// src/chassis.js LOOK_FLIGHT it flies with (the STANDARD in CLIPPER); none, the chassis's own.
+export function shipStats(id, drawingId = null) {
   const def = shipById(id);
-  const chassis = resolveChassis(def?.chassis);
+  const chassis = flownChassis(resolveChassis(def?.chassis), drawingId);
   const limits = shipLimits(id);
   const range = limits.tank / (CONFIG.fuel.burn * (chassis.burn ?? 1));
+  const shots = 1 / chassis.fireInterval, jump = FLIGHT.trick.presets.J2.hang[1] * (chassis.jump ?? 1);
   return [
     { key: 'speed', label: 'SPEED', value: chassis.maxSpeed, text: String(chassis.maxSpeed) },
     { key: 'turn', label: 'TURN', value: chassis.turnRate, text: chassis.turnRate.toFixed(1) },
     { key: 'hull', label: 'HULL', value: limits.hull, text: String(limits.hull) },
     { key: 'tank', label: 'TANK', value: limits.tank, text: String(limits.tank) },
     { key: 'range', label: 'RANGE', value: range, text: clockText(range) },
+    { key: 'fire', label: 'FIRE', value: shots, text: `${shots.toFixed(1)}/S` },
+    { key: 'jump', label: 'JUMP', value: jump, text: `${jump.toFixed(2)} S` },
   ];
 }
 
@@ -137,7 +143,7 @@ export function drawHangarPanel(r, world, ui) {
 
   // Each row's bars are measured against the best of the three, so a full bar
   // is the best there is and the rest read against it.
-  const stats = SHIPS.map((def) => shipStats(def.id));
+  const stats = SHIPS.map((def) => shipStats(def.id).slice(0, STATS));
   const best = stats[0].map((_, k) => Math.max(...stats.map((list) => list[k].value)));
   const barCells = 8;
   const labelCols = Math.max(...stats[0].map((stat) => stat.label.length));

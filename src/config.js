@@ -908,10 +908,13 @@ export const CONFIG = {
   // Landing on a thing from a jump (`landing`, World.impactDamage): the blow is the full speed the hull has on it, times `landing.mult`
   // (src/contact.js, src/trick.js landedNow); a planet is never landed on (the jump bounces off it) and a black hole takes the ship
   // before any blow. A rock landed on at 450 costs 24, at 600 60, from 713 u/s a whole hull.
+  // `refSpeed` with the tops since they went to 1,200 (SX, 2026-12-02, src/chassis.js): 600 -> 720, so a blow at a share of the top costs
+  // what it cost at 999 (92 at the top, short of a wreck, where 600 would make it 160, a wreck from a whole hull) and the table above
+  // reads at 1.2 times its speeds (a careful 540, a careless 720, the red 900); a landed rock is a whole hull from 856 u/s.
   hull: {
     max: 100,
     touchSpeed: 140,
-    refSpeed: 600,
+    refSpeed: 720,
     power: 3,
     // `npc`: a friendly NPC ship (src/npcFleet.js), a ship as heavy as the pilot's, which pays the same blow out of its own hull
     // (CONFIG.traffic.npcSolid): a blow that wrecks the pilot breaks it too (on a whole hull, from 965 u/s of closing).

@@ -187,7 +187,7 @@ const calmNow = (world) => !world.selected && peaceful(world);
 function openSky(world, P, speed) {
   const ship = world.ship;
   if (world.selected || speed < figureSpeed(P)) return false;
-  const reach = speed * hangOf(P, speed) + ship.radius, O = CONFIG.planet.orbit.height;
+  const reach = speed * hangOf(P, speed, ship.params().jump ?? 1) + ship.radius, O = CONFIG.planet.orbit.height;
   for (const a of world.asteroids) if (within(world, a.x, a.y, reach + a.radius)) return false;
   for (const p of world.planets) if (within(world, p.x, p.y, reach + p.radius + O)) return false;
   for (const s of world.stations) if (within(world, s.x, s.y, reach + s.far)) return false;

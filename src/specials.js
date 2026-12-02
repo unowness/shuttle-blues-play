@@ -300,8 +300,8 @@ function finish(world, outcome, why = null) {
 function grantRewards(world, sp) {
   const p = world.pilot;
   p.notes.add(sp.id);
-  p.cockpits.add(sp.id);
-  p.paints.add(sp.paint);
+  p.grantCockpit(sp.id);
+  p.grantPaint(sp.paint);
   p.wearPaint(sp.paint);
   p.wearCockpit(sp.id);
   const pay = specialPay(sp.id);

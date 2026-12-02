@@ -14,7 +14,7 @@ import { deliverRows } from './delivery.js';
 //   repairHull       a garage's hull points (CONFIG.hull.repairPrice), as many as the wallet pays for, up to a whole hull
 //   patchHull        a freight hub's, at the same price, up to CONFIG.hull.patchShare of the chassis' whole hull (2026-10-04,
 //                    the economy SX chose: freight docks had no repair, and a pilot far from a garage flew on damaged)
-//   drinkCoffee      a cup (CONFIG.coffee): the hull's top 1280 u/s for five minutes of the world's clock; BUY CHALK's row
+//   drinkCoffee      a cup (CONFIG.coffee): the hull's top 1500 u/s for five minutes of the world's clock; BUY CHALK's row
 //                    until 2026-10-23
 //   stepCoffee       the cup wearing off, each step, and the boost it gives the ship (src/ship.js params)
 //   breakStation     a working station a ship was wrecked against, or one worn out by hard blows (wearStation), is closed until

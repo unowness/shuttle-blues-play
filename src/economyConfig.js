@@ -33,11 +33,12 @@ export const ECONOMY = {
     // clock's bonus and cut come at the same share of the top as before. A job keeps the par it was quoted (src/contracts.js parTime).
     // Then 0.8 of 225 with the tops at 0.8 of W2's (SX, 2026-10-05: «скорость можно смело делать 800»): 191.25 until then. Then 0.9
     // of 225 with the tops at 0.9 (SX, 2026-10-06: «Скорость у корабля надо делать 900 все-таки»): 180 until then. Then 0.999 of 225
-    // with the tops at 999 (SX, the same day: «Или 999 давай делать»): 202.5 until then.
+    // with the tops at 999 (SX, the same day: «Или 999 давай делать»): 202.5 until then. Then 1.2 of 225 with the tops at 1,200 (SX,
+    // 2026-12-02: «максимальную скорость на 1200»): 224.775 until then.
     // `parShare`: every par a quarter shorter (SX, 2026-10-17: «таймеры по доставке грузов ... слишком длинные»; his pick of «Доставка на
     // 25 % короче»): 1:35 -> 1:10, 2:15 -> 1:40; the opening's first freight 3:00 -> 2:15 (src/contracts.js OPENING_TARGET).
     parBase: 25,          // s
-    parPace: 224.775,     // u/s over the straight distance between the stations
+    parPace: 270,         // u/s over the straight distance between the stations
     parShare: 0.75,
     parRound: 5,          // s
     fastShare: 0.6,
@@ -151,10 +152,11 @@ export const ECONOMY = {
   // Coffee (SX, 2026-10-23: «купить мел ... назови это выпить кофе. И после того, как ты выпил кофе, корабль становится быстрее на 20%.
   // На 5 минут»; then «давай при кофе просто увеличивать до 1280»): any docked station pours a cup for `price` CR; for `life` s of the
   // world's clock the flown hull's top is `top` u/s, its push grown in the same share so it gets there as it gets to its own (src/ship.js
-  // params; a hull already as fast keeps its own), then it wears off. Another cup while one works is not poured.
+  // params; a hull already as fast keeps its own), then it wears off. Another cup while one works is not poured. 1,280 until the tops went to
+  // 1,200 (SX, 2026-12-02: «а с кофе 1500 будет»).
   coffee: {
     price: 25,            // CR a cup
-    top: 1280,            // u/s, the hull's top while it works (the STANDARD's own is 999)
+    top: 1500,            // u/s, the hull's top while it works (the STANDARD's own is 1,200)
     life: 300,            // s of the world's clock
   },
 

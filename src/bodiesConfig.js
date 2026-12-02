@@ -233,11 +233,15 @@ export const BODIES = {
     // And with the tops at 999 (the same day) the rates the cushion had at 1,000 until 2026-10-05: left at 900's, a fall 20 degrees off
     // reached DAMASK from 961 u/s, under the top; with these straight in from 868 (0.87 of the top again), 20 degrees off never, a slow
     // fall of 300 out at 135.
+    // And with the tops at 1,200 (2026-12-02): left at 999's, a fall straight in reached the surface from 868 (0.72 of the top) and one 20
+    // degrees off the largest planet of K-05 from 1,072, under the top. The push 1.2 times 999's, the damping found by measurement
+    // (checks/collisions.mjs's fall, J-04's planet): straight in from 1,040 (0.87 of the top), 20 degrees off never, a slow fall of 300
+    // out at 134; the tumble per u/s 1.2 / 1.2.
     orbit: {
       height: 200,         // world units above the surface
-      push: 700,           // u/s^2 at the surface (660 at the top 800, 740 at 900, 2026-10-05 and 06)
-      damping: 9,          // per second at the surface, inward speed only (7 at 850, 6.4 at 800, 7.6 at 900, 2026-10-05 and 06)
-      spin: 1.2,           // rad/s of tumble per 1000 u/s of sideways speed (1.41 at 850, 1.5 at 800, 1.33 at 900)
+      push: 840,           // u/s^2 at the surface (660 at the top 800, 740 at 900, 2026-10-05 and 06, 700 at 999 until 2026-12-02)
+      damping: 11.2,       // per second at the surface, inward speed only (7 at 850, 6.4 at 800, 7.6 at 900, 9 at 999)
+      spin: 1,             // rad/s of tumble per 1000 u/s of sideways speed (1.41 at 850, 1.5 at 800, 1.33 at 900, 1.2 at 999)
       maxSpin: 2,
       recover: 0.6,        // seconds to full control after leaving the orbit
     },

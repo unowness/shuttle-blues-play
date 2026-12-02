@@ -8,13 +8,14 @@
 // boxes each window returns. The flight goes on underneath every one.
 import { CONFIG } from '../../src/config.js';
 import { ROLES } from '../../src/roles.js';
+import { PALETTE } from '../../src/palette.js';
 import { UI } from '../../src/uiGrid.js';
 import { COMPACT_NAMES, fitText } from '../../src/interface.js';
 import { COLLECTIBLES, WORDS } from '../../src/progression.js';
 import { findDef } from '../../src/rewards.js';
 import { sectorById, stationDefById } from '../../src/sectors.js';
 import { shipById, shipModel } from '../../src/hangar.js';
-import { shipLookModel } from '../../src/shipLooks.js';
+import { shipLookModel, lookDrawing } from '../../src/shipLooks.js';
 import { journey, CHARM_NONE } from '../../src/pilot.js';
 import { paintById } from '../../src/paint.js';
 import { lookById } from '../../src/looks.js';
@@ -62,7 +63,15 @@ export const CARD = Object.freeze({
   inner: 0.7,                                   // a souvenir's ink at most this share of its square's side: (1 - inner) / 2 of air to the line
   figures: 4,                                   // the ship's figures, its square as tall as they are
   loreRows: 4,                                  // the chosen souvenir's lore, at most
+  newDot: 4,                                    // px, the side of what-is-new's dot (the pause's own, labs/graphics/pause-menu.js DOT)
 });
+
+// What is new (src/pilot.js FRESH_KINDS): a square dot of CARD.newDot in the game's green (HALCYON, src/palette.js), its middle at `x`, on the
+// middle of the capitals of the row at `Y`.
+function newDot(r, x, Y, cap) {
+  const d = CARD.newDot;
+  r.fill(Math.round(x - d / 2), Math.round(Y + cap / 2 - d / 2), d, d, PALETTE.green);
+}
 
 // The words as running text `n` columns a line: each line's words.
 function wordLines(words, n) {
@@ -104,7 +113,7 @@ export function drawPilotCard(r, world, ui) {
   }
   // The ship flown, in a square as tall as its figures, frameless; its figures beside it, each its label and its number at the pane's right.
   const def = shipById(world.hangar?.flying) ?? shipById('standard');
-  const fig = Object.fromEntries(shipStats(def.id).map((x) => [x.key, x.text]));
+  const fig = Object.fromEntries(shipStats(def.id, world.ship.model?.id).map((x) => [x.key, x.text]));
   let k = a.next(nameY - win.keyTop + win.keyH);
   const sqTop = Math.round(a.y(k)), side = Math.round(a.yb(k + CARD.figures - 1)) - sqTop;
   drawShipIn(r, world.ship.model, { x: Math.round(a.cx), y: sqTop, w: side, h: side }, { paint: P.paint, largest: 8 });
@@ -116,20 +125,26 @@ export function drawPilotCard(r, world, ui) {
   // The switches, a row each: the label, VALUE ‹ › flush right. The row is a button: the focus bar under the pointer.
   k = a.next(a.yb(k + CARD.figures - 1));
   const hung = P.charm !== CHARM_NONE && P.charm !== null ? COLLECTIBLES.find((d) => d.id === P.charm) : null;
+  // Each its row's id, its label, the value worn, and what is new on it (src/pilot.js FRESH_KINDS): `kind`, and `worn` the id of the value worn.
+  // LOOK's row says INTERFACE (SX, 2026-12-02: «Лучше, кстати, написать не лук, а интерфейс»; its id and its key stay `look`).
   const switches = [
-    ['paint', 'PAINT', paintById(P.paint)?.label ?? 'STANDARD'],
-    ['cockpit', 'COCKPIT', P.cockpit ? specialById(P.cockpit)?.cockpit.label ?? 'STANDARD' : 'STANDARD'],
-    ['look', 'LOOK', lookById(P.look)?.name ?? 'NOW'],
-    ['charm', 'CHARM', hung ? COMPACT_NAMES[hung.id] ?? hung.label : 'NONE'],
+    ['paint', 'PAINT', paintById(P.paint)?.label ?? 'STANDARD', 'paint', P.paint],
+    ['cockpit', 'COCKPIT', P.cockpit ? specialById(P.cockpit)?.cockpit.label ?? 'STANDARD' : 'STANDARD', 'cockpit', P.cockpit],
+    ['look', 'INTERFACE', lookById(P.look)?.name ?? 'NOW', 'look', P.look],
+    ['charm', 'CHARM', hung ? COMPACT_NAMES[hung.id] ?? hung.label : 'NONE', 'charm', hung?.id ?? null],
   ];
   const backs = {};
-  switches.forEach(([id, label, said], i) => {
+  switches.forEach(([id, label, said, kind, worn], i) => {
     const Y = a.y(k + i), value = fitText(said, a.cols - len(label) - 6), row = win.rowBox(a.cx, a.cxr, Y);
     backs[id] = win.choiceBack(a.cxr, Y);
     win.item(id, row, (on) => {
       if (on) win.bar(a.cx, a.cxr, Y);
       win.text(label, a.cx, Y, INK.label, { plate: on });
-      win.choice(a.cxr, Y, value, { plate: on });
+      const { left } = win.choice(a.cxr, Y, value, { plate: on });
+      // Something new on the row: the green dot in the margin left of its label, the labels where they stand; on the value too, when the
+      // value worn is the new thing (SX: «зеленая точка должна быть на новой покраске»).
+      if (P.hasFresh(kind)) newDot(r, a.cx - ORG.C / 2, Y, cap);
+      if (worn != null && P.isFresh(kind, worn)) newDot(r, left - cw, Y, cap);
     });
   });
   // The collection: each part's name, its count, its squares; the next part a row's step under the squares.
@@ -285,7 +300,7 @@ export function drawStationInfo(r, world, ui) {
 // between.
 export const HANGAR = Object.freeze({
   size: 'M',
-  showRows: 8,                                         // the chosen ship's rows of words, and its picture as tall
+  showRows: 10,                                        // the chosen ship's rows of words, and its picture as tall (8 until FIRE and JUMP, 2026-12-02)
   barFrom: 8, barTo: 6,                                // a figure's squares: columns past its label's start, and short of the right axis
   notHad: 0.45,                                        // a ship not had: its drawing's light, in the label's ink
 });
@@ -338,7 +353,7 @@ export function drawHangar(r, world, ui) {
   const fleet = fleetOf(world, ui.worn), n = fleet.length;
   const selected = Math.max(0, Math.min(n - 1, ui.selected ?? 0)), e = fleet[selected], action = fleetAction(world, e);
   // The figures' bars against the best of every ship the hangar may hold (FLEET), shown or not yet: a bar does not move as one comes.
-  const stats = fleet.map((x) => shipStats(x.ship)), all = FLEET.map((x) => shipStats(x.ship)), best = all[0].map((_, k) => Math.max(...all.map((l) => l[k].value)));
+  const stats = fleet.map((x) => shipStats(x.ship, lookDrawing(x.look))), all = FLEET.map((x) => shipStats(x.ship, lookDrawing(x.look))), best = all[0].map((_, k) => Math.max(...all.map((l) => l[k].value)));
   const station = world.stations.find((s) => s.id === world.docked);
   win.head([['HANGAR', INK.text]], { meta: [...(station ? [[station.label, INK.label]] : []), money(`${formatCR(world.ledger.credits)} CR`)] });
   const look = (x) => ({ paint: x.crew ? null : world.pilot.paint, ink: x.owned ? null : INK.label, alpha: x.owned ? 1 : HANGAR.notHad });

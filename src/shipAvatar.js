@@ -3,7 +3,18 @@
 import { CONFIG } from './config.js';
 import { UI, uiGrid } from './uiGrid.js';
 import { keepBegin, keepEnd } from './grade.js';
-import { paintedHull } from './paint.js';
+import { paintedHull, shipRoleInk } from './paint.js';
+import { LOANER, LOANER_LIVERY } from './loaner.js';
+
+// The ink a cell of the pilot's own ship is drawn in, as the flight draws it at rest (labs/graphics/world-art.js drawPilotShip): the paint's
+// own ink for the part (src/paint.js paintedHull), else the role its authored colour is (src/paint.js shipRoleInk: STANDARD is the roles), SCOOTY
+// JR.'s livery as it is; a colour no role knows, the file's own. With no paint (`paint` null: a crew's ship, in its own colours) the file's.
+// Until 2026-12-02 the role was skipped and STANDARD drew in the file's own colours: the card's ship in an old purple (SX: «корабль по
+// умолчанию покрашен в какой-то фиолетовый устаревший. Надо, чтобы по умолчанию был покрас такой, как он в игре»).
+export function hullInk(model, cell, paint) {
+  if (paint == null) return cell.color;
+  return paintedHull(paint, cell) ?? shipRoleInk(cell.color, false, paint, model?.id === LOANER.id ? LOANER_LIVERY : null) ?? cell.color;
+}
 
 // The ship's own drawing, upright, fitted into a box of `cols` columns x `rows`
 // rows whose first cell is at (x, y), at most `largest` times its cell size,
@@ -26,8 +37,8 @@ export function drawAvatar(r, model, x, y, cols, rows, { largest = 1.6, pose = f
   const was = keepBegin();
   for (const c of cells) {
     const lx = c.x * cw * s, ly = c.y * ch * s;
-    // A paint's own ink per part (src/paint.js), the front arcs theirs; else the model's colour.
-    r.glyphNow(c.ch, cx + lx * cb - ly * sb, cy + lx * sb + ly * cb, paintedHull(paint, c) ?? c.color, 1, s);
+    // A paint's own ink per part (src/paint.js), the front arcs theirs; else the role, as in flight (hullInk).
+    r.glyphNow(c.ch, cx + lx * cb - ly * sb, cy + lx * sb + ly * cb, hullInk(model, c, paint), 1, s);
   }
   keepEnd(was);
 }
@@ -47,7 +58,7 @@ export function drawShipIn(r, model, box, { paint = null, ink = null, alpha = 1,
   const was = keepBegin();
   for (const c of cells) {
     const lx = (c.x - mx) * cw * s, ly = (c.y - my) * ch * s;
-    r.glyphNow(c.ch, cx + lx * cb - ly * sb, cy + lx * sb + ly * cb, ink ?? paintedHull(paint, c) ?? c.color, alpha, s);
+    r.glyphNow(c.ch, cx + lx * cb - ly * sb, cy + lx * sb + ly * cb, ink ?? hullInk(model, c, paint), alpha, s);
   }
   keepEnd(was);
 }

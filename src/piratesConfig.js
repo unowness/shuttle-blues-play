@@ -127,7 +127,7 @@ export const PIRATES = {
         art: [' ╿  ╿ ', '[◢▲▲◣]', '[◥▼▼◤]', ' ▴  ▴ '],
         parts: [' g  g ', 'thmmht', 'thhhht', ' e  e '],
         hp: 7,              // 7 until SX's «у пиратов стало слишком много хп» (2026-10-01), 5 after, and 7 again on «убить их очень просто» (2026-10-02)
-        craft: { radius: 48, thrust: 470, retro: 360, strafe: 360, turnRate: 1.9, turnAccel: 9, turnGain: 5, maxSpeed: 427 },
+        craft: { radius: 48, thrust: 470, retro: 360, strafe: 360, turnRate: 1.9, turnAccel: 9, turnGain: 5, maxSpeed: 513 },
         weapon: { interval: 2.4, error: 0.05, cone: 0.12 },   // 2.0 until 2026-10-01, 3.0 and error 0.08 until 2026-10-02
         brain: {
           standoff: [420, 580], approachGain: 1.1, approachMax: 560, weaveAccel: 110, strafeSpeed: 70,
@@ -140,7 +140,7 @@ export const PIRATES = {
         art: [' ╿▲╿ ', '◢◤│◥◣', ' ◥▼◤ ', '  ▴  '],
         parts: [' gmg ', 'hhthh', ' hhh ', '  e  '],
         hp: 6,              // 6 until 2026-10-01, 4 after, 6 again on 2026-10-02
-        craft: { radius: 42, thrust: 900, retro: 360, strafe: 500, turnRate: 2.3, turnAccel: 11, turnGain: 6, maxSpeed: 639 },
+        craft: { radius: 42, thrust: 900, retro: 360, strafe: 500, turnRate: 2.3, turnAccel: 11, turnGain: 6, maxSpeed: 768 },
         weapon: { interval: 2.4, error: 0.05, cone: 0.09, range: 560 },   // 2.2 until 2026-10-01, 3.0 and error 0.08 until 2026-10-02
         brain: { ramSpeed: 520, breakRange: 0, strafeSpeed: 0 },
         // self 2 until its hit points went 6 -> 4 (2026-10-01): a ram still costs it a quarter. `ship` 5 of 10 until the
@@ -153,7 +153,7 @@ export const PIRATES = {
         art: [' ╿ ╿ ╿ ', '◢◣◢▲◣◢◣', '◥◣ ▼ ◢◤', ' ▴ ▴ ▴ '],
         parts: [' g g g ', 'hhhmhhh', 'hh h hh', ' e e e '],
         hp: 6,              // 5 until 2026-10-01, 4 after, 6 on 2026-10-02
-        craft: { radius: 52, thrust: 560, retro: 400, strafe: 480, turnRate: 2.2, turnAccel: 10, turnGain: 6, maxSpeed: 586 },
+        craft: { radius: 52, thrust: 560, retro: 400, strafe: 480, turnRate: 2.2, turnAccel: 10, turnGain: 6, maxSpeed: 704 },
         weapon: {},
         brain: { standoff: [440, 600] },
         // What the others of its squad fly instead of the lead's brain numbers.
@@ -165,7 +165,7 @@ export const PIRATES = {
         art: [' ╱╲ ', '◢╲╱◣', '▘  ▝'],
         // Its nose is its guns; the wings the paint, the mark down the middle.
         parts: [' gg ', 'hmmh', 'e  e'],
-        craft: { radius: 32, thrust: 780, retro: 400, maxSpeed: 739, turnRate: 2.35, turnAccel: 9 },
+        craft: { radius: 32, thrust: 780, retro: 400, maxSpeed: 888, turnRate: 2.35, turnAccel: 9 },
         weapon: { interval: 1.2, error: 0.06, cone: 0.14, range: 800 },   // 0.95 until 2026-10-01, 1.5 and error 0.09 until 2026-10-02
         brain: { standoff: [260, 480], breakRange: 180, weaveAccel: 220, dodgeSkill: 0.6 },
       },
@@ -210,15 +210,17 @@ export const PIRATES = {
     // они за один удар об камень взрываются»). It was destroyed at once, whatever it had left. Now it is bounced off the rock (the bump's
     // restitution) and pays `share` of its hit points at `refSpeed` u/s of closing, times (closing / refSpeed) to `power`, rounded, never
     // under one, and nothing under `touchSpeed` (the ship's own, CONFIG.hull); one contact counts once (`grace` s). Hit points 5 (DART),
-    // 6 (MAW, WARLORD), 7 (BRUTE); closing at:        200  300  450  600  739 (the DART's top)
+    // 6 (MAW, WARLORD), 7 (BRUTE); closing at:        200  300  450  600  739 (the DART's top until 2026-12-02, 888 since)
     //   a hit costs a DART (5)                          1    1    1    2    3
     //   a hit costs a MAW or a WARLORD (6)              1    1    2    3    4
-    //   a hit costs a BRUTE (7; its top is 427)         1    1    2    3    5
+    //   a hit costs a BRUTE (7; its top is 513)         1    1    2    3    5
     // so an ordinary hit (300 to 450 u/s) takes a fifth to a third of a pirate's hull and it lasts three to seven of them; a very fast
     // one (600 and over) takes two or three at once. (450 is the pirates' own refSpeed in `impact`.)
+    // Both `refSpeed`s 450 until the tops went to 1,200 (2026-12-02): 540, with the ship's (CONFIG.hull.refSpeed), so the table above
+    // reads at 1.2 times its speeds and a pirate at its own top pays what it paid.
     hurt: { shot: 1, friendly: 1, ramMin: 1, bump: { speed: 60, min: 1, restitution: 0.35, grace: 0.6 },
-      impact: { base: 2, refSpeed: 450, power: 2, touchSpeed: 60 },
-      rock: { share: 0.25, refSpeed: 450, power: 2, touchSpeed: 140, grace: 0.6 } },
+      impact: { base: 2, refSpeed: 540, power: 2, touchSpeed: 60 },
+      rock: { share: 0.25, refSpeed: 540, power: 2, touchSpeed: 140, grace: 0.6 } },
     // A hit that leaves a pirate alive has to be seen (no health bar): its glyphs
     // are drawn in `ink` for `time` seconds and it sheds `sparks` of the same kind
     // the ship sheds when it is bumped (CONFIG.asteroid.bump), thrown back the way
@@ -238,9 +240,9 @@ export const PIRATES = {
 
     // The craft: the ship's integrator (heading eases to a turn rate, thrust
     // along the heading, drag, a speed cap) with its own numbers. Top speed
-    // stays under the ship's red step (749 u/s; 1125 until every top went to two thirds, W2 2026-10-04, 750 until every top went
-    // to 0.85 of that and 637 until 0.8 of it, 2026-10-05, 600 until 0.9 of it and 675 until 0.999 of it, 2026-10-06, every kind's
-    // with it: BRUTE 427, MAW 639, WARLORD 586, DART 739, the rest 666) so a pilot who accepts the
+    // stays under the ship's red step (900 u/s; 1125 until every top went to two thirds, W2 2026-10-04, 750 until every top went
+    // to 0.85 of that and 637 until 0.8 of it, 2026-10-05, 600 until 0.9 of it and 675 until 0.999 of it, 2026-10-06, 749 until 1.2 of
+    // it, 2026-12-02, every kind's with it: BRUTE 513, MAW 768, WARLORD 704, DART 888, the rest 800) so a pilot who accepts the
     // red pulls away; turning is weaker (ship: 3.4 rad/s, 16 /s) so a pilot can
     // out-turn one. `strafe` is the sideways thrusters, so a pirate can hold its
     // nose on the ship while circling it and step out of a shot's way. Step 1b:
@@ -255,7 +257,7 @@ export const PIRATES = {
       turnAccel: 10,        // 1/s, how quickly the turn rate is reached (was 7)
       turnGain: 7,          // 1/s, turn rate per radian of heading error (was 5)
       drag: 0.12,           // per second; keep momentum through an attack (SX, 2026-10-10)
-      maxSpeed: 666,        // u/s (1000; every kind's top two thirds of what it was with the ship's, W2 2026-10-04; 667 until 0.85 and 567 until 0.8, 2026-10-05; 534 until 0.9 and 600 until 0.999, 2026-10-06)
+      maxSpeed: 800,        // u/s (1000; every kind's top two thirds of what it was with the ship's, W2 2026-10-04; 667 until 0.85 and 567 until 0.8, 2026-10-05; 534 until 0.9 and 600 until 0.999, 2026-10-06; 666 until 1.2, 2026-12-02)
     },
 
     // The gun: slow, jittered, and it only fires with the nose inside `cone`
@@ -473,8 +475,8 @@ export const PIRATES = {
     // made with (src/pirateStyles.js). P0 is the fight as it was until 2026-10-17, kept to fly against. Every section is optional, so a mix
     // is the sections of two together.
     //   craft    every kind's top (`speed`), push (`push`: thrust, retro, strafe) and turn (`turn`: its rate and how soon it gets
-    //            there) times these. At 1.2 the DART (739 -> 887) and the MAW (639 -> 767) pass the ship's red step (749), the
-    //            WARLORD (703) and the BRUTE (512) stay under it.
+    //            there) times these. At 1.2 the DART (888 -> 1,066) and the MAW (768 -> 922) pass the ship's red step (900), the
+    //            WARLORD (845) and the BRUTE (616) stay under it (with the tops at 1,200 since 2026-12-02; at 999 the same shares).
     //   pressureSlots  how many of the nearby squads attack at once (src/pirateAttacks.js PATTERNS.pressureSlots, 2, otherwise).
     //   cutoff   one of a squad, its fastest gunner (src/pirateStyles.js assignCutoffs), cuts the pilot off while the rest chase: it
     //            slides to the point `lead` s ahead on the pilot's course (`ahead` u at the least and the most), its guns on the pilot
@@ -518,8 +520,8 @@ export const PIRATES = {
           dart: { craft: { speed: 1.2, push: 1.2, turn: 1.2 }, moves: { sidestep: SIDESTEP, boost: BOOST, passes: PASSES } },
           // RAM: never runs and always angry; no standing off to wait its turn: it swings round to the pilot's flank or back (`flank`:
           // `range` u off, `angle` rad from the nose) and charges from there, from further, without slowing to line up, on a boost
-          // (919 u/s, past the red step, for the boost's half second), turning after the pilot in the charge; once it has waited `wait` s
-          // in reach for the nose to turn away it charges anyway. A little faster (735, under the red step); weaves hard on the way in.
+          // (1,104 u/s, past the red step, for the boost's half second; 919 at the top 999), turning after the pilot in the charge; once it has
+          // waited `wait` s in reach for the nose to turn away it charges anyway. A little faster (883, under the red step); weaves hard on the way in.
           maw: { craft: { speed: 1.15, push: 1.15, turn: 1.15 }, brain: { weaveAccel: 600 }, moves: { boost: BOOST },
             attack: { prepare: 0.12, prepareSpeedShare: 1, commitSpeedShare: 1.25, recover: 0.3, holdingRangeShare: 0.3,
               startRangeShare: 1.4, alignment: 0.6, homing: 1.1, noSlot: true, chargeBoost: true,

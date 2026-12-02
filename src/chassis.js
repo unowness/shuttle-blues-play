@@ -36,6 +36,12 @@
 // every other hull 0.999 of its W2 top to 5 u/s, which is its W2 top (COURIER 1,100, HAULER 900, the six reference ships 830-1,270,
 // SCOOTY JR. 730), the danger thrust floor 0.22 x 0.999; the pars, the timed runs and the pirates' tops at 0.999 too. The world as it
 // is (no save step).
+//
+// Then 1.2 of the W2 tops (SX, 2026-12-02: «Давай поставим изначальную максимальную скорость на 1200, а с кофе 1500 будет»): the standard
+// 999 -> 1,200 u/s, every other hull 1.2 of its W2 top to 5 u/s (COURIER 1,320, HAULER 1,080, the seven reference ships 995-1,525, SCOOTY
+// JR. 875), the danger thrust floor 0.22 x 1.2; the pars, the timed runs, the pirates' tops and the planets' cushion with them; a cup of
+// coffee 1,500 (CONFIG.coffee.top). The reverse top stays SX's 600 u/s (`reverseShare` 600 / 1,200: every hull's reverse top as it was).
+// The world as it is (no save step).
 
 import { smoothstep } from './util.js';
 
@@ -52,11 +58,11 @@ export const CHASSIS = {
     turnAccel: 16,        // how quickly the turn rate is reached
     drag: 0.16,           // per second
     damperDrag: 2.6,      // per second, while the brake (SPACE) is held
-    maxSpeed: 999,         // 1,500 until 2026-10-04, 1,000 and then 850 until 2026-10-05, 800 and then 900 until 2026-10-06 (above)
+    maxSpeed: 1200,        // 1,500 until 2026-10-04, 1,000 and then 850 until 2026-10-05, 800 and then 900 until 2026-10-06, 999 until 2026-12-02 (above)
     // Backward the retro pushes no faster than this share of the top (Ship.step): 600 u/s for the standard, every other hull in
     // proportion (SX, 2026-10-17: «Корабль задом наперед не должен летать с такой же скоростью, как и вперед ... максимальная скорость задом
-    // должна быть типа 600»).
-    reverseShare: 600 / 999,
+    // должна быть типа 600»). 600 / 999 until the top went to 1,200 (2026-12-02): SX's 600 kept, so every hull's reverse top is as it was.
+    reverseShare: 600 / 1200,
 
     // Engine spool. SX, 2026-09-26: acceleration read as "too sharp", so
     // forward thrust stopped being all-or-nothing. SX, 2026-09-29: the spool
@@ -96,9 +102,9 @@ export const CHASSIS = {
     // 0.35 until the tops went to two thirds (2026-10-04): with the same push the last stretch to a top of 1,000 took 0.72 s; at
     // 0.22 it takes 1.1 s again (1.57 to 1,500), and the push at the top (172 u/s^2) still beats the drag there (160).
     // In proportion to the top since (2026-10-05): 0.22 x 0.85 = 0.187 at the top 850, 0.22 x 0.8 = 0.176 at 800, 0.22 x 0.9 = 0.198
-    // at 900 and 0.22 x 0.999 at 999 (2026-10-06), so the push at the top (171) beats the drag there (160) by the same 7 %; the last
-    // stretch from red is 250 u/s (225 at 900, 200 at 800, 212 at 850, 250 at 1,000).
-    dangerThrustFloor: 0.21978,
+    // at 900 and 0.22 x 0.999 at 999 (2026-10-06), and 0.22 x 1.2 at 1,200 (2026-12-02), so the push at the top (206) beats the drag
+    // there (192) by the same 7 %; the last stretch from red is 300 u/s (250 at 999 and 1,000, 225 at 900, 200 at 800, 212 at 850).
+    dangerThrustFloor: 0.264,
 
     // Weapon
     fireInterval: 0.13,   // seconds between shots
@@ -140,7 +146,7 @@ CHASSIS.courier = {
   retro: 700,
   turnRate: 4.1,         // a fifth quicker to turn
   turnAccel: 20,
-  maxSpeed: 1100,        // a tenth faster; red from 825 (dangerFraction)
+  maxSpeed: 1320,        // a tenth faster; red from 990 (dangerFraction)
   colliderRadius: 40,    // light and narrow
   hull: 80,              // a fifth less hull (6 of 8 until the hull went to 10, 2026-10-01; 8 of 10 until 100),
   tank: 80,              // a fifth less tank,
@@ -155,7 +161,7 @@ CHASSIS.hauler = {
   retro: 590,
   turnRate: 2.7,         // a fifth slower to turn
   turnAccel: 12,
-  maxSpeed: 900,         // a tenth slower; red from 675
+  maxSpeed: 1080,        // a tenth slower; red from 810
   colliderRadius: 50,    // broad
   hull: 150,             // half as much hull again (12 of 8 until 2026-10-01; 15 of 10 until the hull went to 100),
   tank: 160,             // most of twice the tank,
@@ -177,39 +183,39 @@ CHASSIS.hauler = {
 //   MYSTERY MACHINE  small: quick to answer and to turn, slower at the top, a soft hull
 CHASSIS['special-delorean'] = {
   ...CHASSIS.standard, id: 'special-delorean', label: 'DELOREAN',
-  thrust: 1050, retro: 780, turnRate: 3.6, turnAccel: 18, maxSpeed: 1270, colliderRadius: 36,
+  thrust: 1050, retro: 780, turnRate: 3.6, turnAccel: 18, maxSpeed: 1525, colliderRadius: 36,
   hull: 60, tank: 100, burn: 0.5,
 };
 CHASSIS['special-swordfish'] = {
   ...CHASSIS.standard, id: 'special-swordfish', label: 'SWORDFISH II',
-  thrust: 920, retro: 700, turnRate: 4.4, turnAccel: 22, maxSpeed: 1170, colliderRadius: 46,
+  thrust: 920, retro: 700, turnRate: 4.4, turnAccel: 22, maxSpeed: 1405, colliderRadius: 46,
   fireInterval: 0.065, muzzleSpeed: 1100, gun: 2, hull: 110, tank: 100, burn: 0.5,
 };
 CHASSIS['special-express'] = {
   ...CHASSIS.standard, id: 'special-express', label: 'PLANET EXPRESS',
-  thrust: 640, retro: 540, turnRate: 2.3, turnAccel: 10, maxSpeed: 830, colliderRadius: 62,
+  thrust: 640, retro: 540, turnRate: 2.3, turnAccel: 10, maxSpeed: 995, colliderRadius: 62,
   hull: 150, tank: 160, burn: 0.6,
 };
 CHASSIS['special-falcon'] = {
   ...CHASSIS.standard, id: 'special-falcon', label: 'MILLENNIUM FALCON',
-  thrust: 820, retro: 650, turnRate: 3.0, turnAccel: 13, maxSpeed: 1070, colliderRadius: 58,
+  thrust: 820, retro: 650, turnRate: 3.0, turnAccel: 13, maxSpeed: 1285, colliderRadius: 58,
   fireInterval: 0.1, gun: 1, hull: 140, tank: 100, burn: 0.5,
 };
 CHASSIS['special-serenity'] = {
   ...CHASSIS.standard, id: 'special-serenity', label: 'SERENITY',
-  thrust: 720, retro: 590, turnRate: 2.6, turnAccel: 12, maxSpeed: 970, colliderRadius: 56,
+  thrust: 720, retro: 590, turnRate: 2.6, turnAccel: 12, maxSpeed: 1165, colliderRadius: 56,
   hull: 70, tank: 100, burn: 0.5,
 };
 CHASSIS['special-xwing'] = {
   ...CHASSIS.standard, id: 'special-xwing', label: 'X-WING',
-  thrust: 980, retro: 750, turnRate: 4.8, turnAccel: 24, maxSpeed: 1200, colliderRadius: 34,
+  thrust: 980, retro: 750, turnRate: 4.8, turnAccel: 24, maxSpeed: 1440, colliderRadius: 34,
   fireInterval: 0.09, hull: 90, tank: 100, burn: 0.5,
 };
 // The MYSTERY MACHINE (SX, 2026-10-21): a small van on a trail of snacks, quick to answer and to turn so it keeps to the trail's bends,
 // slower at the top than the standard, a soft hull, no gun of its own.
 CHASSIS['special-scooby'] = {
   ...CHASSIS.standard, id: 'special-scooby', label: 'MYSTERY MACHINE',
-  thrust: 900, retro: 760, turnRate: 4.2, turnAccel: 22, maxSpeed: 880, colliderRadius: 34,
+  thrust: 900, retro: 760, turnRate: 4.2, turnAccel: 22, maxSpeed: 1055, colliderRadius: 34,
   hull: 80, tank: 100, burn: 0.5,
 };
 // All seven are reference ships: whatever the dock has, one docks outside (src/docking.js), and so does a crew's ship below.
@@ -237,7 +243,7 @@ for (const id of REFERENCE_IDS) {
 // and there is no gun.
 CHASSIS.loaner = {
   ...CHASSIS.standard, id: 'loaner', label: 'SCOOTY JR.',
-  thrust: 700, retro: 650, turnRate: 4.4, turnAccel: 24, maxSpeed: 730, colliderRadius: 32,
+  thrust: 700, retro: 650, turnRate: 4.4, turnAccel: 24, maxSpeed: 875, colliderRadius: 32,
   hull: 100, tank: 60, burn: 0.6,
   can: Object.freeze({ drift: false, fire: false, jump: true }),
 };
@@ -269,6 +275,29 @@ export const LOOK_BODIES = Object.freeze({
 // The body of `chassis` in the drawing whose file id is `drawingId` (null for a drawing without one).
 export function bodyRadius(chassis, drawingId) {
   return LOOK_BODIES[chassis.id]?.[drawingId] ?? chassis.colliderRadius;
+}
+
+// How a hull flies in the drawing it wears, where a look has a character of its own (SX, 2026-12-02, of CLIPPER: «Кораблю Клипер давай
+// дадим немножко свои характеристики, пусть он будет побыстрее, пошустрее, да, побольше прыгает, быстрее летает, побыстрее у него
+// стрельба»). As LOOK_BODIES: by chassis and then by the drawing's file id, so a drawing reaches these numbers only through a row the chassis
+// wrote here; a hull or a drawing with no row flies as its chassis (MODERN, SCOOTY JR., every other hull). Only what differs is written; the
+// hull points, the tank, the burn, the brake and the body are the chassis's. Moderate steps, for SX to tune once he has flown it:
+//   spaceship (CLIPPER)  a tenth faster at the top (1,320 against 1,200) and a tenth more push (860, the retro 700), a turn an eighth
+//                        quicker (3.8 rad/s, reached at 19 /s, against 3.4 and 16), a shot every 0.1 s against 0.13 (a third more fire),
+//                        and `jump` 1.2: its hang 1.2 times as long at any speed (src/trick.js hangOf; the longest 1.5 s against 1.25)
+// A cup of coffee raises the top the look gives (Ship.params).
+export const LOOK_FLIGHT = Object.freeze({
+  standard: Object.freeze({
+    spaceship: Object.freeze({ maxSpeed: 1320, thrust: 860, retro: 700, turnRate: 3.8, turnAccel: 19, fireInterval: 0.1, jump: 1.2 }),
+  }),
+});
+// Each row laid over its chassis once, here, so the flight's step asks for a profile without making one (the id stays the chassis's: the
+// hangar, the save and every rule that asks which hull it is see the same hull).
+const LOOK_PROFILES = Object.freeze(Object.fromEntries(Object.entries(LOOK_FLIGHT).map(([id, rows]) => [id,
+  Object.freeze(Object.fromEntries(Object.entries(rows).map(([drawing, own]) => [drawing, Object.freeze({ ...CHASSIS[id], ...own })])))])));
+// The profile `chassis` flies in the drawing whose file id is `drawingId`: its look's row laid over it, or the chassis itself.
+export function flownChassis(chassis, drawingId) {
+  return LOOK_PROFILES[chassis.id]?.[drawingId] ?? chassis;
 }
 
 // The one place "top two of nine speed-gauge segments" becomes a number.

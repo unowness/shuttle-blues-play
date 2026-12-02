@@ -133,6 +133,13 @@ export function createScreens(game) {
     if (pilotUI.editing) finishRename(false);
     sound.play('panelClose');
     open.pilot = false;
+    // What the switches show is seen once the card closes (src/pilot.js FRESH_KINDS): their green dots go, and the save keeps it.
+    if (seeWorn()) game.persist('seen');
+  }
+  // The values the card's switches show, seen (the green dot's: src/pilot.js FRESH_KINDS); true when one was new.
+  function seeWorn() {
+    const P = world.pilot;
+    return [P.see('paint', P.paint), P.see('cockpit', P.cockpit), P.see('look', P.look), P.see('charm', P.charm)].some(Boolean);
   }
 
   function pilotMessage(text) {
@@ -198,6 +205,7 @@ export function createScreens(game) {
     const P = world.pilot, list = PAINTS.filter((p) => p.id === 'standard' || P.paints.has(p.id)).map((p) => p.id);
     const next = d > 0 ? nextPaint(P.paints, P.paint) : cycle(list, P.paint, d);
     if (next === P.paint) { pilotMessage('NO OTHER PAINT YET'); sound.play('refuse'); return; }
+    P.see('paint', P.paint);                         // stepped past: seen (its green dot goes)
     P.wearPaint(next);
     pilotMessage(`PAINT / ${paintById(next).label}`);
     sound.play('menu');
@@ -209,6 +217,7 @@ export function createScreens(game) {
     const P = world.pilot;
     const next = d > 0 ? P.nextCockpit() : cycle([null, ...SPECIAL_IDS.filter((id) => P.cockpits.has(id))], P.cockpit, d);
     if (next === P.cockpit) { pilotMessage('NO OTHER COCKPIT YET'); sound.play('refuse'); return; }
+    P.see('cockpit', P.cockpit);
     P.wearCockpit(next);
     pilotMessage(`COCKPIT / ${next ? specialById(next).cockpit.label : 'STANDARD'}`);
     sound.play('menu');
@@ -219,9 +228,10 @@ export function createScreens(game) {
   function nextLookOnCard(d = 1) {
     const P = world.pilot;
     const next = d > 0 ? P.nextLook() : cycle(ownedLooks(P.looks).map((l) => l.id), P.look, d);   // always another: NOW and ORIGINAL are owned from the start
+    P.see('look', P.look);
     P.wearLook(next);
     game.putOnLook();
-    pilotMessage(`LOOK / ${lookById(next).name}`);
+    pilotMessage(`INTERFACE / ${lookById(next).name}`);
     sound.play('menu');
     game.persist('look');
   }
@@ -232,6 +242,7 @@ export function createScreens(game) {
     const P = world.pilot;
     if (!world.collection.kindsFound().length) { pilotMessage('NO SOUVENIR YET'); sound.play('refuse'); return; }
     const to = d > 0 ? P.nextCharm(world.collection) : cycle([CHARM_NONE, ...world.collection.kindsFound()], P.charm ?? CHARM_NONE, d);
+    P.see('charm', P.charm);
     const next = P.wearCharm(to, world.collection);
     pilotMessage(`CHARM / ${next === CHARM_NONE ? 'NONE' : collectibleDef(next).label}`);
     sound.play('menu');

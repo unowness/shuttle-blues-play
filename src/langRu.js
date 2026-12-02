@@ -25,6 +25,9 @@ const PAUSE = {
   'SAVED {}': 'СОХРАНЕНО {}',
   'JUST NOW': 'ТОЛЬКО ЧТО',
   '{#} S AGO': '{} С НАЗАД',
+  // A ship's figures in the hangar (src/hangarPanel.js shipStats, 2026-12-02): its shots a second, its longest jump.
+  '{#}/S': '{}/С',
+  '{#} S': '{} С',
   '{#} MIN AGO': '{} МИН НАЗАД',
   'SAVE FAILED': 'СБОЙ СОХРАНЕНИЯ',
   'NOT SAVING': 'НЕ СОХРАНЯЕТСЯ',

@@ -1,4 +1,6 @@
 import { CONFIG } from './config.js';
+import { ROLES } from './roles.js';
+import { SPECIAL_INKS } from './specialShips.js';
 
 // Paint for the pilot's ship (SX, 2026-09-30: «там должны быть особые сундуки где
 // можно вскрыть новый цветовой скин на корабль»).
@@ -127,6 +129,30 @@ export const LAMP = '#ffa66b';
 // работает также как и у стандартного»). The loaner itself is never painted, so it keeps them.
 const AUTHORED = Object.freeze({ '#6f74c0': 'material', '#b9a5f0': 'highlight', '#5ce422': 'engine', '#f0a5c0': 'structure', [LAMP]: 'jets',
   '#bd9c5e': 'material', '#ffd27f': 'jets' });
+// The roles the pilot's ship's authored colours are drawn in where a paint has no ink of its own for the cell (STANDARD has none: it is the
+// roles), at rest or burning (`active`), and the colours that pass as they are: a `livery` (lower case: SCOOTY JR.'s, src/loaner.js), the
+// roles' own inks and the reference ships'. Null for a colour none of them knows. The flight's painter (labs/graphics/world-art.js shipInk)
+// and the ship's drawing in the pilot card and the hangar (src/shipAvatar.js) both read it, so the card's ship wears the paint it flies in
+// (it lived in world-art.js until 2026-12-02, and the card fell back to the file's own colours: STANDARD drew in ships/*.json's purple).
+export const SHIP_MATERIALS = new Map([
+  ['#6f74c0', 'material'], ['#b9a5f0', 'highlight'], ['#f0a5c0', 'structure'],
+  ['#5ce422', 'engine'], ['#f576c7', 'structure'], ['#eacbee', 'highlight'],
+  ['#e8edf2', 'material'], ['#7fd1c8', 'structure'],
+  ['#ffd27f', 'caution'], ['#ff9d4d', 'caution'], ['#e2603a', 'danger'],
+  // A hero look's lamp or pod (src/shipLooks.js, LAMP above): the paint's jets, the highlight in STANDARD.
+  [LAMP, 'lamp'],
+]);
+const ROLE_INK_SET = new Set(Object.values(ROLES));
+export function shipRoleInk(color, active = false, paint = null, livery = null) {
+  if (livery?.has(color?.toLowerCase())) return color;
+  const role = SHIP_MATERIALS.get(color?.toLowerCase());
+  if (role === 'engine') return active ? paintInk(paint, 'engineActive', ROLES.driveActive) : paintInk(paint, 'engine', ROLES.structure);
+  if (role === 'lamp') return paintInk(paint, 'jets', ROLES.highlight);
+  if (role) return paintInk(paint, role, ROLES[role]);
+  if (ROLE_INK_SET.has(color) || SPECIAL_INKS.has(color)) return color;
+  return null;
+}
+
 // A paint may give the glass's cells (@) and the struts' (/ \) of the highlight inks of their own (`glass`, `struts`: SUPRA's lime legs and
 // white glass); one that does not paints both its highlight.
 const ARCS = new Set(['◝', '◜']), GLASS = new Set(['@', '╭', '╮', '╰', '╯']), STRUTS = new Set(['/', '\\']);

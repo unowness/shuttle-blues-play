@@ -84,12 +84,22 @@ export function createPause(game) {
     const { world } = game;
     return { looks: ownedLooks(world.pilot.looks).map((l) => l.id), paints: ['standard', ...world.pilot.paints], cursors: ownedCursors(world.pilot.cursors) };
   }
+  // What is new is the pilot's since 2026-12-02 (src/pilot.js FRESH_KINDS, in the save, the pilot card's green dots): the GRAPHICS page left
+  // sees its looks, paints and pointers. The browser's own record of them (src/prefs.js readSeen) is still written, and read for LAYOUT's alone.
+  const FRESH = { looks: 'look', paints: 'paint', cursors: 'cursor' };
   function markSeen() {
     const o = ownedNow();
     for (const k of ['looks', 'paints', 'cursors']) seen[k] = new Set([...(seen[k] ?? []), ...o[k]]);
     writeSeen(seen, saveBackend);                      // (a store that will not take it: this visit only)
   }
-  const isNew = (kind, id) => !!seen[kind] && !seen[kind].has(id);
+  // The GRAPHICS page left: the browser's record as before, and the pilot's new looks, paints and pointers seen (the router's first-frame
+  // markSeen writes the browser's alone: it must not see the pilot's news).
+  function seeGraphics() {
+    markSeen();
+    const P = game.world.pilot;
+    if (Object.values(FRESH).map((kind) => P.seeAll(kind)).some(Boolean)) keep('seen');
+  }
+  const isNew = (kind, id) => game.world.pilot.isFresh(FRESH[kind], id);
   // P's pause, and only P's, under no screen. Since 2026-10-02 it is a window over everything in the middle of the screen (over the
   // ship from 2026-10-03 to 2026-10-06)
   // (labs/graphics/pause-menu.js drawPauseWindow), the PAUSED plate in its little space, pushed about by the ship
@@ -110,7 +120,7 @@ export function createPause(game) {
   }
   function leavePausePage() {
     state.leaveFailed = false;
-    if (menu.page === 'graphics') markSeen();
+    if (menu.page === 'graphics') seeGraphics();
     if (menu.page === 'layout') { game.hud.place.editor.moving = null; markWidgetsSeen(); }     // a group taken is put down where it stands
     menu.page = 'main';
   }
@@ -507,7 +517,7 @@ export function createPause(game) {
     game.sound.play('blip');
   }
   function closeSettings() {
-    if (settings.page === 'graphics') markSeen();
+    if (settings.page === 'graphics') seeGraphics();
     settings.open = false; settings.page = 'main'; settings.box = null; settings.rows = [];
     if (game.pointer.parked === 'settings') cursorSleep(game.pointer);
     game.sound.play('blip');
@@ -515,7 +525,7 @@ export function createPause(game) {
   // ESC: a page goes back to the first, the first closes the window. (The keys' walk, where it stands, starts again at the first row.)
   function settingsBack() {
     if (settings.page === 'main') { closeSettings(); return; }
-    if (settings.page === 'graphics') markSeen();
+    if (settings.page === 'graphics') seeGraphics();
     settings.page = 'main';
     if (walk.index !== null) walk.index = 0;
     game.sound.play('blip');
