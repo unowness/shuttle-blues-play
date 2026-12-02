@@ -17,7 +17,7 @@
 // otherwise (NO ACTIVE ROUTE is gone: SX, item 6 of 2026-10-03, «надпись убрать»). Which quests show their marks in the sky: `markedQuests`.
 import { sectorById, stationDefById, SECTOR_SIZE } from './sectors.js';
 import { currentQuests, questTone } from './quests.js';
-import { deliveryNavigation, questNavigation, legTo } from './navigation.js';
+import { questNavigation, legTo, destinationRoute } from './navigation.js';
 import { CONFIG } from './config.js';
 import { withCourse } from './course.js';
 import { isOpeningJob, contractById, parTime } from './contracts.js';
@@ -36,9 +36,9 @@ export const recoveryTaskId = cargoTaskId;
 // its source: contractId and job, or quest }.
 export function currentTasks(world) {
   const L = world.ledger, out = [];
-  if (L.active) {
-    const job = L.activeJob?.() ?? null;
-    out.push({ id: cargoTaskId(L.active.id), kind: 'cargo', tone: 'cargo', contractId: L.active.id, job, ends: null });
+  // Each cargo of the snake (2026-12-02), the led one first: `lead` whether its station is the one the mark shows.
+  for (const r of carriedInOrder(L)) {
+    out.push({ id: cargoTaskId(r.id), kind: 'cargo', tone: 'cargo', contractId: r.id, job: r.job, ends: null, lead: r === L.active });
   }
   for (const [contractId, s] of L.stranded ?? []) {
     out.push({ id: recoveryTaskId(contractId), kind: 'recovery', tone: 'cargo', contractId, job: s.job ?? null, ends: null });
@@ -60,7 +60,7 @@ export function currentTasks(world) {
 export const FOCUS_ORDER = Object.freeze(['story', 'raids', 'npc', 'rest']);
 const NPC_KINDS = new Set(['rescue', 'wreck', 'planet', 'stranger']);
 export function focusRank(task) {
-  if (task.kind === 'cargo' || task.kind === 'recovery') return isOpeningJob(task.contractId) ? [0, 0] : [3, task.kind === 'cargo' ? 0 : 1];
+  if (task.kind === 'cargo' || task.kind === 'recovery') return isOpeningJob(task.contractId) ? [0, 0] : [3, task.kind === 'cargo' ? (task.lead === false ? 0.5 : 0) : 1];
   const q = task.quest ?? {};
   if (q.kind === 'opening') return [0, 0];
   if (q.kind === 'special') return [0, 1];
@@ -105,11 +105,23 @@ export function pingShare(age, reduced = false) {
 // marks off and picked nothing; a click picks again now (labs/graphics/quest-list.js clickQuestBoard). Until 2026-10-09 only a clicked quest
 // and the purple, the timed and a stranger's lost cargo showed them (SX, 2026-10-07). The cargo is no quest: its pointer (to its station
 // while carried, to where it lies once lost) is drawn whatever is selected, until it is delivered or goes back to its station
-// (src/navigation.js deliveryNavigation). `board` is the quest list's, read by no rule now. `out` (an array kept by the caller) is filled.
+// (src/navigation.js deliveryNavigation). A quest with `markNear` (the ruin to restore next, src/nextRuin.js; SX, 2026-12-02) marks only near
+// its target (markShown). `board` is the quest list's: its pick shows a quest's marks wherever it is. `out` (an array kept by the caller) is filled.
 export function markedQuests(world, board, out = []) {
   out.length = 0;
-  for (const q of currentQuests(world)) out.push(q);
+  for (const q of currentQuests(world)) if (markShown(world, q, board)) out.push(q);
   return out;
+}
+// Whether quest `q`'s marks stand now: always, but for a quest with `markNear` (u): then while the ship is in its target's sector or within
+// that of it across a seam, or while the pilot has picked it in the list (`board`, the chapter's own selection being no pick).
+export function markShown(world, q, board = null) {
+  if (!q.markNear) return true;
+  if (board?.activeId === q.id && board.auto !== q.id) return true;
+  const t = q.target;
+  if (!t) return false;
+  if (world.sector.id === t.sectorId) return true;
+  const leg = legTo(world, t.sectorId, t.x * world.width, t.y * world.height);
+  return !!leg && leg.distance <= q.markNear;
 }
 
 // The selected task, one state for the banner, the locator and the map: the task whose id the quest list's `board.activeId`
@@ -127,7 +139,7 @@ export function selectTask(board, taskId) { board.activeId = taskId ?? null; boa
 export function taskNavigation(world, task) {
   if (!task) return null;
   if (task.kind === 'quest') return questNavigation(world, task.quest);
-  if (task.kind === 'cargo') { const r = deliveryNavigation(world); return r?.kind === 'delivery' ? r : null; }
+  if (task.kind === 'cargo') return withCourse(world, destinationRoute(world, task.job ?? null));
   const s = world.ledger.stranded?.get(task.contractId);
   const leg = s && legTo(world, s.sectorId, s.x, s.y);
   if (!leg) return null;
@@ -180,9 +192,11 @@ export function taskTarget(world, task) {
 // went back). Added onto `out` (the world's quests, src/quests.js currentQuests), which it returns.
 export function cargoQuests(world, out = []) {
   const L = world.ledger;
-  if (L.active) {
-    const job = L.activeJob?.() ?? contractById(L.active.id), elapsed = L.elapsed(L.active.id), par = parTime(job);
-    out.push({ id: cargoTaskId(L.active.id), kind: 'cargo', tone: 'cargo', contractId: L.active.id, lost: false, par,
+  // Each cargo of the snake, the led one first (2026-12-02); the others `trailing`, drawn quieter (labs/graphics/quest-list.js) until
+  // the mark comes to them.
+  for (const r of carriedInOrder(L)) {
+    const job = r.job ?? contractById(r.id), elapsed = L.elapsed(r.id), par = parTime(job);
+    out.push({ id: cargoTaskId(r.id), kind: 'cargo', tone: 'cargo', contractId: r.id, lost: false, par, trailing: r !== L.active,
       left: elapsed == null ? null : par - elapsed, title: QL.cargo.title(job?.label ?? ''), sub: QL.cargo.to(stationDefById(job?.to)?.label ?? '') });
   }
   for (const [id, s] of L.stranded ?? []) {
@@ -192,6 +206,21 @@ export function cargoQuests(world, out = []) {
   }
   return out;
 }
+// The snake's cargo, the led one first and the rest in the snake's order (a ledger of a check may hold `active` alone).
+function carriedInOrder(L) {
+  const all = L.carried ?? (L.active ? [L.active] : []), lead = L.active;
+  return lead ? [lead, ...all.filter((r) => r !== lead)] : all;
+}
+
+// A cargo's plate picked in the quest list (its task id in the list's `activeId`): its station is led to from now on (World.leadCargoTo),
+// so the one mark in the sky is the one picked (SX, 2026-12-02: «метки надо как бы показывать поочередно»). The page calls it every frame.
+export function followPickedCargo(world, board) {
+  const id = board?.activeId;
+  if (typeof id !== 'string' || !id.startsWith('cargo:')) return;
+  const contractId = id.slice('cargo:'.length);
+  if (contractId !== world.ledger.lead && world.ledger.carriedRecord?.(contractId)) world.leadCargoTo(contractId);
+}
+
 // What the quest list holds: the world's quests and the cargo (the page's frame syncs the list with it).
 export const boardQuests = (world) => cargoQuests(world, currentQuests(world));
 

@@ -2,7 +2,6 @@ import { CONFIG } from './config.js';
 import { STATION_INFO } from './stationInfo.js';
 import { contractById } from './contracts.js';
 import { workingKind } from './ruins.js';
-import { chorusDone, COMMONS_ID } from './chorus.js';
 import { openingStage, REST } from './opening.js';
 
 // What a station's people say (the text pass SX approved on 2026-10-24, codex/text-review/2026-10-24): the station's window is a talk while it
@@ -12,8 +11,7 @@ import { openingStage, REST } from './opening.js';
 //   working      its person's hello (people.welcome), once in the whole game: heard, never again (Pilot.greeted, in the save; SX,
 //                2026-10-24: «Пусть приветствие станции звучит один раз за игру»); what happened here a moment ago (`news`: its restoration's word, people.restored, once;
 //                a cargo delivered here, the receiver's word, CONTRACTS handoff); and of each authored cargo it offers now, why it goes
-//                (CONTRACTS offer). CONCOURSE has no person: its archive speaks, and once its AI has its own words back (src/chorus.js)
-//                the AI, lowercase (offerOwn, handoffOwn)
+//                (CONTRACTS offer). CONCOURSE has no person: its archive speaks
 // Nothing while the opening chapter runs (its A and B speak by its own words, src/opening.js), nor at HOME, nor while a borrowed ship is flown
 // (a station says only INFO then). The news are the world's, never saved: a word said a moment ago, kept `CONFIG.station.news` s.
 //
@@ -22,8 +20,8 @@ import { openingStage, REST } from './opening.js';
 const THREAD = (id) => `station:${id}`;
 // A ruin's speaker: short, so the script's name column leaves its words the width (SX, 2026-10-24: R2 of the long-words pass; OLD RECORDING before).
 export const RECORDING = 'LOG';
-// CONCOURSE's voices: its archive's (the residents' words, before its own came back) and its AI's own, in the station's own ink.
-const ARCHIVE = 'STATION ARCHIVE', AI = 'AI';
+// CONCOURSE has no person: its archive speaks for it (the residents' words).
+const COMMONS_ID = 'station-commons-j06', ARCHIVE = 'STATION ARCHIVE';
 
 // A word said at station `id` now (its restoration's, a cargo delivered): kept for the station's talk a while.
 export function noteStation(world, id, who, line, key) {
@@ -43,8 +41,7 @@ export function noteRestored(world, s) {
 export function noteDelivered(world, contract) {
   const c = contractById(contract?.id);
   if (!c?.handoff || c.to !== contract.to) return;
-  const own = c.to === COMMONS_ID && chorusDone(world) && c.handoffOwn;
-  noteStation(world, c.to, own ? AI : whoAt(world, c.to), own || c.handoff, `handoff:${c.id}`);
+  noteStation(world, c.to, whoAt(c.to), c.handoff, `handoff:${c.id}`);
 }
 
 // A station's conversation ended (LATER, or the ship gone from it: labs/graphics/talk-beat.js), its talk `thread`, `said` the keys of what its
@@ -54,9 +51,9 @@ export function talkEnded(world, thread, said = null) {
   if (id && said?.has(`welcome:${id}`)) world.pilot?.greet(id);
 }
 
-// Who speaks for station `id`: its person's role; CONCOURSE its archive, or its AI.
-function whoAt(world, id) {
-  if (id === COMMONS_ID) return chorusDone(world) ? AI : ARCHIVE;
+// Who speaks for station `id`: its person's role; CONCOURSE its archive.
+function whoAt(id) {
+  if (id === COMMONS_ID) return ARCHIVE;
   return STATION_INFO[id]?.people?.role ?? null;
 }
 
@@ -70,13 +67,13 @@ export function stationTalk(world, s, actions = []) {
   if (workingKind(world.ledger, s) === 'ruin') {
     if (people?.ruin) lines.push({ who: people.recording ?? RECORDING, line: people.ruin, key: `ruin:${s.id}` });
   } else {
-    const own = commons && chorusDone(world), who = whoAt(world, s.id), ink = own ? CONFIG.quests.chorus.art.own : null;
+    const who = whoAt(s.id);
     if (people?.welcome && !world.pilot?.greeted?.has(s.id)) lines.push({ who, line: people.welcome, key: `welcome:${s.id}` });
-    for (const n of world.stationNews?.get(s.id) ?? []) if (world.time - n.at < CONFIG.station.news) lines.push({ who: n.who, line: n.line, key: n.key, ...(n.who === AI ? { ink } : null) });
+    for (const n of world.stationNews?.get(s.id) ?? []) if (world.time - n.at < CONFIG.station.news) lines.push({ who: n.who, line: n.line, key: n.key });
     for (const a of actions) {
       const c = a.offer && contractById(a.contractId);
       if (!c?.offer) continue;
-      lines.push({ who, line: (own && c.offerOwn) || c.offer, key: `offer:${c.id}:${own ? 'own' : 'archive'}`, ...(own ? { ink } : null) });
+      lines.push({ who, line: c.offer, key: `offer:${c.id}` });
     }
   }
   return lines.length ? { name: s.label, place: s.label, lines, thread: THREAD(s.id), quiet: true } : null;

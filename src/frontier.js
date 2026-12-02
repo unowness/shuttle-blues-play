@@ -67,8 +67,12 @@ export function settleFrontier(ledger) {
     out.refunded += amount;
     out.ruins.push(id);
   }
-  const job = ledger.active?.job;
-  if (job && !stationOpen(ledger, job.to)) { ledger.active = null; out.calledOff.push(job.label); }
+  // Every cargo of the snake bound past a closed border (2026-12-02).
+  for (const r of [...(ledger.carried ?? [])]) {
+    if (!r.job || stationOpen(ledger, r.job.to)) continue;
+    ledger.unhitch(r.id);
+    out.calledOff.push(r.job?.label ?? r.id);
+  }
   for (const [id, s] of ledger.stranded) {
     if (stationOpen(ledger, s.job?.to)) continue;
     ledger.stranded.delete(id);

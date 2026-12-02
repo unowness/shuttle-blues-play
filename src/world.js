@@ -27,14 +27,14 @@ import { Fleet } from './npcFleet.js';
 import { Hangar } from './hangar.js';
 import { spawnBoss, stepBoss, resolveBossHits } from './boss.js';
 import { stepBossQuest } from './bossQuest.js';
-import { stepChorus } from './chorus.js';
+import { calmRun } from './specials.js';
 import { npcCraft } from './npcShips.js';
 import { stepPirates, stepEncounters, pirateGround, inSafeZone, spawnPirates, hurtPirate, killPirate, removePirate, pirateGone,
   endEncounter, scatterSeized, pirateDen, resolvePirateHits, pirateImpact } from './encounters.js';
 import { ruinActions, investStation, openFrontier } from './ruinWork.js';
 import { stepQuests } from './quests.js';
 import { questPlaces, giveCursors, giveRadio, stepRadioCall, drawDrifter, questCraftAt } from './questHooks.js';
-import { stepTow, towBehind } from './tow.js';
+import { stepTow, syncTows } from './tow.js';
 import { stepShip, stepOrbits, holdOffSurfaces } from './shipStep.js';
 import { impactPoints } from './contact.js';
 import { landedNow } from './trick.js';
@@ -61,7 +61,7 @@ import { collectPickups, stepDrops, releaseDrop, spillCoins } from './pickups.js
 import { settleGround } from './groundPlane.js';
 import { dock, undock, leaveStation, onStation, stepDocked } from './docking.js';
 import { damageShip, bumpShip, stepBullets, resolveHits, breakAsteroid, ramAsteroid } from './hits.js';
-import { acceptContract, deliver } from './delivery.js';
+import { acceptContract, deliver, pickLead } from './delivery.js';
 import { loadSector, layEdges, openNeighbour, sectorBodies, neighbourSectors, beyondLimits, buildProgressObjects, buildFinds, spawnField,
   rebuildAttractors, resolveTransitions, holdAtLimit, edgeDepths, ropeAccel, stepBoundary, stepFogWake, nearDeadEdge, boundaryAccel,
   enterSector } from './sectorPlane.js';
@@ -92,6 +92,16 @@ function streamSeed(seed, name) {
 function stationRows(world, station, inside) {
   const base = menuStationActions(world, station, inside), own = new Set(base);
   return openingActions(world, station, base, inside).map((a) => (own.has(a) || a.tone ? a : { ...a, tone: 'story' }));
+}
+
+// A docked menu's UNDOCK is its last row the number keys reach, in the red (SX, 2026-12-02: «андок всегда должен быть последним и
+// подсвечен красным»): `exit` the window's words in that ink too (labs/graphics/context.js). Rows past the keys' reach stay after it.
+function undockLast(rows) {
+  const at = rows.findIndex((a) => a.label === 'UNDOCK');
+  if (at < 0) return rows;
+  const rest = rows.filter((_, i) => i !== at);
+  rest.splice(Math.min(rest.length, CONFIG.interaction.maxActions - 1), 0, { ...rows[at], tone: 'red', exit: true });
+  return rest;
 }
 
 export class World {
@@ -213,7 +223,8 @@ export class World {
     // The flags the pilot put on the map (src/flags.js), one slot a colour: they stand in the world where the map landed them,
     // are taken down by hand, and are in the save.
     this.flags = emptyFlags();
-    this.cargo = null;
+    // The containers in tow (src/tow.js), one for each cargo the ledger carries, in the snake's order from the hull (2026-12-02).
+    this.cargos = [];
     this.signals = [];
     // The finds in this sector that can be opened now (src/rewards.js): the souvenir
     // caches, and the paint caches beside them. Then the friendly craft that have
@@ -277,8 +288,6 @@ export class World {
     // waits ({ sectorId, x, y, from, stage }, in the save as a quest), and the smoke's square round its fight ({ x, y, half }) or null.
     this.boss = null;
     this.bossQuest = null;
-    // COMMONS's chain THE CHORUS (src/chorus.js), or null before it begins: its stage, the voices back, the recorder, what is still to be said.
-    this.chorus = null;
     this.bossArena = null;
     // The NPC ships watching its fight from the smoke's edges (src/bossQuest.js gatherCrowd), and when the next calls a line.
     this.bossCrowd = [];
@@ -697,7 +706,6 @@ export class World {
     stepPirates(this, dt);
     stepBoss(this, dt);
     stepBossQuest(this, dt);
-    stepChorus(this);
     stepQuests(this, dt);
     giveCursors(this);
     giveRadio(this);
@@ -753,6 +761,16 @@ export class World {
 
   // The flown ship's hull points and tank: its chassis's own, or the
   // standard's (CONFIG) for a chassis without them (src/chassis.js).
+  // The container nearest the hull, or null: what had the one cargo's place before the snake (2026-12-02), read by whatever asks whether
+  // a cargo hangs behind the ship and where it starts. Set, it is the whole snake: null lets every container go, a tow is the snake of
+  // one (the led cargo's), as a lab scene or an older check sets it.
+  get cargo() {
+    return this.cargos[0] ?? null;
+  }
+  set cargo(tow) {
+    this.cargos = tow ? [Object.assign(tow, { id: tow.id ?? this.ledger.active?.id ?? null, front: null })] : [];
+  }
+
   get hullMax() {
     return this.ship.chassis.hull ?? CONFIG.hull.max;
   }
@@ -848,25 +866,24 @@ export class World {
   exitHeading(exit, reach, leave, heading) { return exitHeading(this, exit, reach, leave, heading); }
   coastsClear(x, y, vx, vy, seconds) { return coastsClear(this, x, y, vx, vy, seconds); }
 
-  // The container in tow (src/tow.js): made where it hangs at rest when a cargo is taken on,
-  // then a body on its tether. A container taken back from where it lay keeps its place and is
-  // reeled in (World.recoverCargo).
+  // The containers in tow (src/tow.js): made where each hangs at rest when its cargo is taken on, behind the one before it,
+  // then bodies on their tethers. A container taken back from where it lay keeps its place and is reeled in (World.recoverCargo).
   updateCargo(dt) {
     this.towPull = 0;
-    if (!this.ledger.active) { this.cargo = null; return; }
-    if (!this.cargo) this.cargo = towBehind(this);
+    syncTows(this);
+    if (!this.cargos.length) return;
     for (const p of this.pirates) if (p.cargoGrace > 0) p.cargoGrace -= dt;
     if (this.ship.alive) stepTow(this, dt);
   }
 
   // A container's blow against something (src/tow.js): sparks where it met, and an event for
   // the sound. What the blow costs is the tow's to decide.
-  cargoBumped({ x, y, speed, what }) {
+  cargoBumped({ x, y, speed, what, tow = this.cargo }) {
     const H = CONFIG.cargo.hit, B = CONFIG.asteroid.bump;
     if (speed < H.sparks) return;
     const n = Math.round(clamp(speed / 60, 3, 9));
     const sparks = Array.from({ length: n }, (_, k) => ({ ch: B.sparks[k % B.sparks.length], color: B.colors[k % B.colors.length] }));
-    this.particles.burst(x, y, sparks, { vx: this.cargo ? this.cargo.vx * 0.3 : 0, vy: this.cargo ? this.cargo.vy * 0.3 : 0, speed: [60, 200], life: [0.2, 0.55] });
+    this.particles.burst(x, y, sparks, { vx: tow ? tow.vx * 0.3 : 0, vy: tow ? tow.vy * 0.3 : 0, speed: [60, 200], life: [0.2, 0.55] });
     this.emit('cargoBumped', { sectorId: this.sector.id, x, y, speed: Math.round(speed), what });
   }
 
@@ -945,6 +962,8 @@ export class World {
   // The encounters (src/encounters.js): the zones' roll, a squad spawned, the hits and the kills, the fight's end, the loot, the
   // den. Methods because the pirates, the raids, the quests, the wreck and the checks call them on the world.
   stepEncounters(dt) { stepEncounters(this, dt); }
+  // No pirate comes for the pilot while a reference ship's run holds them off (src/specials.js calmRun).
+  piratesHeldOff() { return calmRun(this); }
   pirateGround(x, y, pad = 0) { return pirateGround(this, x, y, pad); }
   inSafeZone(x, y, pad = 0) { return inSafeZone(this, x, y, pad); }
   spawnPirates(count = 1, options = {}) { return spawnPirates(this, count, options); }
@@ -1072,7 +1091,7 @@ export class World {
   // in its ink from the first window (src/menus.js rowTones). `inside`: the docked ship's rows, asked whether docked or not.
   stationActions(station, inside = this.docked === station.id) {
     const rows = stationRows(this, station, inside), dock = inside ? -1 : rows.findIndex((a) => a.label === 'DOCK' && !a.tone);
-    if (dock < 0) return rows;
+    if (dock < 0) return undockLast(rows);
     const outside = new Set(rows.map((a) => a.label)), step = stationRows(this, station, true).find((a) => a.tone && !outside.has(a.label));
     if (step) rows[dock] = { ...rows[dock], tone: step.tone };
     return rows;
@@ -1099,7 +1118,10 @@ export class World {
 
   // Freight at a station (src/delivery.js): a job accepted, a cargo delivered.
   acceptContract(contract) { return acceptContract(this, contract); }
-  deliver(station) { deliver(this, station); }
+  deliver(station, contractId = null) { deliver(this, station, contractId); }
+  // The snake's lead (src/delivery.js pickLead: the nearest station's cargo), and a cargo's plate picked in the quests: led to instead.
+  pickLead() { return pickLead(this); }
+  leadCargoTo(contractId) { return this.ledger.setLead(contractId); }
 
   // The page's room is shut: the garage's door closes and the ship backs out (src/home.js leaveHome). Only from inside.
   leaveHome() {

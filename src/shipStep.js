@@ -30,10 +30,10 @@ export function stepShip(world, dt, hands) {
     world.stepBoundary(dt);
   }
   ship.limp = world.fuel > 0 ? 1 : CONFIG.fuel.limp;
-  // A towed cargo lowers the top speed (CONFIG.cargo.sizes `top`); its mass is felt
+  // A towed cargo lowers the top speed (CONFIG.cargo.sizes `top`), a snake to its slowest's; its mass is felt
   // through the tether (src/tow.js), not as a share of the engine.
-  const load = world.ledger.active ? cargoOf(world.ledger.activeJob()) : null;
-  ship.loadTop = load ? load.top : specialLoadTop(world);
+  const carried = world.ledger.carried ?? [];
+  ship.loadTop = carried.length ? Math.min(...carried.map((r) => cargoOf(r.job).top)) : specialLoadTop(world);
   if (!(world.stunts && stepDrift(world, dt, input))) ship.step(dt, input);
   if (world.stunts) afterGround(world, dt);
 }

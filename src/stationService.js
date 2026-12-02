@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { workingKind, formatCR, stationBill } from './ruins.js';
 import { stationDefById } from './sectors.js';
 import { clockText } from './contracts.js';
+import { deliverRows } from './delivery.js';
 
 // What a docked station sells and mends, and a station a wreck or a raid broke (moved out of src/world.js, 2026-10-04, chat E1:
 // the station service as its own module, the economy's prices read in one place). World keeps a method of each name that calls
@@ -171,8 +172,7 @@ export function patchHull(world) {
 // A station a wreck broke (breakStation): closed but for a cargo bound to it, until repaired.
 export function brokenActions(world, station) {
   const actions = [];
-  const active = world.ledger.activeJob();
-  if (active && active.to === station.id) actions.push({ label: `DELIVER ${active.label}`, cargo: true, run: () => world.deliver(station) });
+  actions.push(...deliverRows(world, station, { cargo: true }));
   // A ship berthed when the station broke (a raid ran out its clock round it, src/raids.js loseRaid) is not shut in with it:
   // the way out is first among what is left (SX, 2026-10-02: «Когда ты докнулся в станцию нет способа вылететь из нее»).
   if (world.docked === station.id) actions.push({ label: 'UNDOCK', run: () => world.undock(station) });

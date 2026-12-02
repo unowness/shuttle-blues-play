@@ -15,13 +15,12 @@ import { currentQuests, questTone } from '../../src/quests.js';
 import { drawLabCockpit } from './hud.js';
 import { drawScootyDeck } from './scooty-deck.js';
 import { flyingLoaner } from '../../src/loaner.js';
-import { COMMONS_ID } from '../../src/chorus.js';
 import { stepCharm } from './charm.js';
 import { stepTracker } from './tracker.js';
 import { COCKPIT_FX, damageLevel, wearCockpit, shakeOffset, drawPieces, steerLight, mendCockpit, crackShape, drawCracked } from './cockpit-fx.js';
 import { keepFrame, startRespawn, respawning, handsOff, drawReboot, drawRisingShip, scrambleOf } from './respawn-fx.js';
 import { drawContextPlates, shipOverPlate } from './context.js';
-import { selectedTask, markedQuests, boardQuests } from '../../src/tasks.js';
+import { selectedTask, markedQuests, markShown, boardQuests, followPickedCargo } from '../../src/tasks.js';
 import { menuOpen } from '../../src/interaction.js';
 import { GUIDE_PLATE, noticeRect } from './notice.js';
 import { ROLES } from '../../src/roles.js';
@@ -166,6 +165,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // серенькие»), the pirates' arrows. They glide along it and nothing pushes them off it (SX, 2026-10-07: «не задевают за углы, а
     // плавно едут по овалу»): they are drawn first, under the windows, as the whole of the flight's labels is under the interface.
     const guideArgs = { reducedMotion: feedback.reducedMotion, plate: GUIDE_PLATE };
+    // A cargo's plate picked in the quests leads the cargo's one bearing to it (src/tasks.js followPickedCargo), before any is drawn.
+    followPickedCargo(world, questBoard);
     // In O-08 with no route of its own, the way out (src/navigation.js exitNavigation).
     const guides = [guideOf(r, world, { ...guideArgs, route: exitNavigation(world) })];
     // The quests whose marks stand in the sky (src/tasks.js markedQuests): every quest (SX, 2026-10-09), beside the cargo's (P3).
@@ -452,7 +453,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // In two parts: the scope, and its header and legend.
     const scopeArgs = { reducedMotion: feedback.reducedMotion,
       flags: world.flags.map((flag, i) => flag && { flag, ink: FLAGS[i].ink, name: FLAGS[i].name }),
-      quests: currentQuests(world).map((quest) => ({ quest, ink: (QUEST_TONES[questTone(quest)] ?? QUEST_TONES.green).ink })),
+      // (A quest that marks only near its target, the ruin to restore next, rings it only then: src/tasks.js markShown.)
+      quests: currentQuests(world).filter((quest) => markShown(world, quest, questBoard)).map((quest) => ({ quest, ink: (QUEST_TONES[questTone(quest)] ?? QUEST_TONES.green).ink })),
       // The column's presentation (src/widgets.js, worn on LAYOUT).
       look: lookOf(hudPlace, 'column', world.ledger),
       // The selected task (src/tasks.js, the quest list's field): the locator's route and header lead to it.
@@ -487,8 +489,6 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
         const occupied = noteDuring(r, () => drawInteraction(r, avoid, wasModern && lastLayout.area ? lastLayout.area : playArea(r, { boxes: game.hud.boxes, layout: lastLayout })));
         const trace = scooter ? null : ghost.drawLabel(r, world, occupied);
         if (trace) occupied.push(trace);
-        // (COMMONS's pieces over the ring kept down while its window writes them as a script: src/chorus.js chorusTalk.)
-        feedback.quietChorus = game.beat.shown() && game.beat.state.target?.id === COMMONS_ID;
         if (!scooter) feedback.draw(r, world, occupied);
         // By the ship, riding with it (src/skillHints.js; labs/graphics/skill-hint.js).
         if (skillHints.shown) drawSkillHint(r, world, skillHints.shown, { scheme: schemes.scheme(), reducedMotion: feedback.reducedMotion });

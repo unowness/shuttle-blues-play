@@ -23,6 +23,13 @@
 //
 // Nothing here reads artwork: the anchor, the body and the masses are CONFIG numbers in world
 // units, like the chassis's.
+//
+// A snake since 2026-12-02 (SX: «карго, грузы можно собирать змейкой и развозить по очереди»): the world's `cargos`, a container for
+// each cargo the ledger carries (`carried`, in the same order, each tow its contract's `id`), the first on its tether to the hull, each
+// next on a tether of its own from the tail of the one before it (CONFIG.cargo.chain.link). A tether between two containers is the
+// same spring as the hull's, its pull taken out of both ends by their masses, so the hull feels the whole snake through the first.
+// Every container meets what one always met; two containers are held apart and neither is hurt. A container delivered from the middle
+// is unhitched and the one behind it is let out to its new front and reeled in (syncTows).
 
 import { CONFIG } from './config.js';
 import { cargoLifted } from './trick.js';
@@ -32,8 +39,10 @@ import { stationDefById } from './sectors.js';
 
 const SHIP_MASS = 1;
 
-// The size record of the job in tow (CONFIG.cargo.sizes).
-export const towSize = (world) => cargoOf(world.ledger.activeJob());
+// The job of a container in tow (`tow`, the first in the snake when not given), or null.
+const jobOf = (world, tow = world.cargos?.[0]) => (tow?.id != null ? world.ledger.job(tow.id) : null) ?? world.ledger.activeJob();
+// The size record of a container in tow (CONFIG.cargo.sizes): the first in the snake when not given.
+export const towSize = (world, tow) => cargoOf(jobOf(world, tow));
 
 // A job's container body, { r, half } in u: its sending station's own cargo's (CONFIG.cargo.bodies, by the station's look), or the plain
 // container's by its size. `reach` is the circle round it (what the one plane meets, src/groundPlane.js).
@@ -43,13 +52,20 @@ export function cargoBody(job) {
   const T = CONFIG.cargo.tow, k = cargoOf(job).scale;
   return { r: T.radius * k, half: T.half * k, reach: Math.max(T.radius, T.half) * k };
 }
-export const towBody = (world) => cargoBody(world.ledger.activeJob());
+export const towBody = (world, tow) => cargoBody(jobOf(world, tow));
 
 // The tether's length at rest, from the anchor to the container's middle: a bigger container
-// hangs further back, as it always has (CONFIG.cargo.trailDistance).
-export function restLength(size) {
+// hangs further back, as it always has (CONFIG.cargo.trailDistance). Behind another container (`body`, the container's own), from
+// that one's tail: CONFIG.cargo.chain.link to its pull end, and its half.
+export function restLength(size, body = null) {
   const C = CONFIG.cargo;
+  if (body) return C.chain.link + body.half;
   return C.trailDistance * (1 + (size.scale - 1) * 0.6) - C.tow.anchor;
+}
+
+// Where a container's tail is, where the next one's tether is made fast: its middle, `half` back from its pull end's way.
+export function tailOf(tow, body) {
+  return { x: tow.x - Math.cos(tow.angle) * body.half, y: tow.y - Math.sin(tow.angle) * body.half };
 }
 
 // Where the tether is made fast on the hull: `anchor` u behind the pivot.
@@ -59,25 +75,62 @@ export function anchorOf(ship) {
 }
 
 // A container at (x, y), still, its pull end toward the hull, on a tether no shorter than
-// the distance to the anchor (it is reeled in from there).
-export function makeTow(world, x, y, size = towSize(world)) {
-  const ship = world.ship, at = anchorOf(ship);
+// the distance to the anchor (it is reeled in from there); behind `front`, a container of the snake, to that one's tail.
+export function makeTow(world, x, y, size = towSize(world), front = null, frontBody = null, body = null) {
+  const at = front ? tailOf(front, frontBody) : anchorOf(world.ship);
   const d = world.delta(at.x, at.y, x, y);
   return {
     x, y, vx: 0, vy: 0,
     angle: Math.atan2(d.y, d.x), spin: 0,
-    length: Math.max(restLength(size), Math.hypot(d.x, d.y)),
+    length: Math.max(front ? restLength(size, body) : restLength(size), Math.hypot(d.x, d.y)),
   };
 }
 
-// A container hanging straight behind the hull at rest, moving with it.
-export function towBehind(world, size = towSize(world)) {
-  const ship = world.ship, at = anchorOf(ship), L = restLength(size);
-  const back = ship.angle + Math.PI;
+// A container hanging straight behind the hull at rest, moving with it; behind `front`, a container in the snake (its job's body
+// `frontBody`, this one's `body`), straight behind that one's tail.
+export function towBehind(world, size = towSize(world), front = null, frontBody = null, body = null) {
+  const ship = world.ship;
+  const at = front ? tailOf(front, frontBody) : anchorOf(ship), L = front ? restLength(size, body) : restLength(size);
+  const angle = front ? front.angle : ship.angle, back = angle + Math.PI;
   return {
     x: at.x + Math.cos(back) * L, y: at.y + Math.sin(back) * L,
-    vx: ship.vx, vy: ship.vy, angle: ship.angle, spin: 0, length: L,
+    vx: front ? front.vx : ship.vx, vy: front ? front.vy : ship.vy, angle, spin: 0, length: L,
   };
+}
+
+// The world's containers kept to the ledger's snake (World.updateCargo, every step): one for each cargo carried, in its order, a tow
+// made for a cargo just taken (hung at rest behind the one before it), a tow gone with its cargo. A container whose front changed (the
+// one before it delivered) keeps its place and is let out to its new front, then reeled in.
+export function syncTows(world) {
+  const carried = world.ledger.carried ?? (world.ledger.active ? [world.ledger.active] : []);
+  const had = world.cargos;
+  if (had.length === carried.length && had.every((t, i) => t.id === carried[i].id)) return;
+  const byId = new Map(had.map((t) => [t.id, t]));
+  const out = [];
+  for (const r of carried) {
+    const front = out[out.length - 1] ?? null;
+    const frontBody = front ? cargoBody(world.ledger.job(front.id)) : null, job = r.job, body = cargoBody(job);
+    let tow = byId.get(r.id);
+    if (!tow) tow = towBehind(world, cargoOf(job), front, frontBody, body);
+    else if ((tow.front ?? null) !== (front?.id ?? null)) {
+      const at = front ? tailOf(front, frontBody) : anchorOf(world.ship), d = world.delta(tow.x, tow.y, at.x, at.y);
+      tow.length = Math.max(front ? restLength(cargoOf(job), body) : restLength(cargoOf(job)), Math.hypot(d.x, d.y));
+    }
+    tow.id = r.id; tow.front = front?.id ?? null;
+    out.push(tow);
+  }
+  world.cargos = out;
+}
+
+// The whole snake hung at rest behind the hull again (a black hole's passage, src/holePassage.js), in its order.
+export function restackTows(world) {
+  const out = [];
+  for (const t of world.cargos) {
+    const front = out[out.length - 1] ?? null, job = world.ledger.job(t.id);
+    const tow = towBehind(world, cargoOf(job), front, front ? cargoBody(world.ledger.job(front.id)) : null, cargoBody(job));
+    out.push(Object.assign(tow, { id: t.id, front: front?.id ?? null }));
+  }
+  world.cargos = out;
 }
 
 // The container's capsule (its body, `cargoBody`): the segment between the centres of its two end caps, and their radius.
@@ -105,15 +158,27 @@ function kick(tow, cap, at, dvx, dvy) {
   tow.spin += (lx * dvy - ly * dvx) / Math.max(1, k2);
 }
 
-// One step of the towed cargo. The world calls it after the hull, the rocks and the pirates
-// have moved, while a cargo is in tow and the ship is alive.
+// One step of the towed cargo: the snake, container by container from the hull back. The world calls it after the hull, the rocks
+// and the pirates have moved, while a cargo is in tow and the ship is alive.
 export function stepTow(world, dt) {
-  const ship = world.ship, tow = world.cargo;
+  const list = world.cargos;
+  for (let i = 0; i < list.length; i++) {
+    const front = i ? list[i - 1] : null;
+    if (stepOne(world, list[i], front, front ? towBody(world, front) : null, dt)) return;    // a black hole took the ship and the snake
+    if (!world.ship.alive || world.cargos !== list) return;
+  }
+  meetEachOther(world, list);
+}
+
+// One container on its tether: to the hull's anchor (`front` null) or to the tail of the container before it. True when a black hole
+// took it, and the ship with it.
+function stepOne(world, tow, front, frontBody, dt) {
+  const ship = world.ship;
   const T = CONFIG.cargo.tow;
-  const size = towSize(world);
+  const size = towSize(world, tow), body = towBody(world, tow);
 
   // Docked, it rides in the berth behind the hull: nothing moves it and nothing is hit.
-  if (world.docked) { Object.assign(tow, towBehind(world, size)); return; }
+  if (world.docked) { Object.assign(tow, towBehind(world, size, front, frontBody, body)); return false; }
 
   const m = size.mass;
 
@@ -130,7 +195,7 @@ export function stepTow(world, dt) {
   tow.y += tow.vy * dt;
 
   // A tether let out further than it should be is reeled in.
-  const rest = restLength(size);
+  const rest = front ? restLength(size, body) : restLength(size);
   if (tow.length > rest) tow.length = Math.max(rest, tow.length - T.reel * dt);
 
   // The tether. It only pulls: shorter than its length it is slack and does nothing. Taut, it
@@ -140,17 +205,19 @@ export function stepTow(world, dt) {
   // `spring` rad/s damped at `damping` of critical, so a load takes a moment to follow, swings on and is
   // caught back: it is felt to have weight. Past `give` of its length it is rigid again, as before, so a
   // load never runs away from the hull; that catch, and a tether snapping taut, are what is heard.
-  const at = anchorOf(ship);
+  // Behind another container the front is that one's tail, moving with it, of its own mass; only the hull turns with a pull.
+  const at = front ? tailOf(front, frontBody) : anchorOf(ship);
   const d = world.delta(tow.x, tow.y, at.x, at.y);
   const dist = Math.hypot(d.x, d.y);
+  // The front end's velocity, and its arm from the hull's pivot (the hull's anchor swings with its turn).
+  const rx = front ? 0 : at.x - ship.x, ry = front ? 0 : at.y - ship.y;
+  const avx = front ? front.vx : ship.vx - ship.angVel * ry, avy = front ? front.vy : ship.vy + ship.angVel * rx;
+  const frontMass = front ? towSize(world, front).mass : SHIP_MASS;
   let taut = false;
   if (dist > tow.length && dist > 1e-6) {
     taut = true;
     const nx = d.x / dist, ny = d.y / dist;
-    // The anchor moves with the hull and swings with its turn.
-    const rx = at.x - ship.x, ry = at.y - ship.y;
-    const avx = ship.vx - ship.angVel * ry, avy = ship.vy + ship.angVel * rx;
-    const inv = 1 / SHIP_MASS + 1 / m;
+    const inv = 1 / frontMass + 1 / m;
     let apart = (tow.vx - avx) * nx + (tow.vy - avy) * ny;
     const stretch = dist - tow.length;
     const w = T.spring, limit = tow.length * T.give;
@@ -167,19 +234,22 @@ export function stepTow(world, dt) {
     }
     if (j > 0) {
       tow.vx -= (nx * j) / m; tow.vy -= (ny * j) / m;
-      const dv = j / SHIP_MASS;
-      ship.vx += nx * dv; ship.vy += ny * dv;
-      // Pulled at the tail, the hull turns: the arm from the pivot to the anchor across the pull.
-      const arm = T.anchor || 1;
-      ship.angVel += T.yaw * ((rx / arm) * ny - (ry / arm) * nx) * dv;
-      world.towPull = Math.max(world.towPull || 0, dv);
+      const dv = j / frontMass;
+      if (front) { front.vx += nx * dv; front.vy += ny * dv; }
+      else {
+        ship.vx += nx * dv; ship.vy += ny * dv;
+        // Pulled at the tail, the hull turns: the arm from the pivot to the anchor across the pull.
+        const arm = T.anchor || 1;
+        ship.angVel += T.yaw * ((rx / arm) * ny - (ry / arm) * nx) * dv;
+        world.towPull = Math.max(world.towPull || 0, dv);
+      }
     }
     // A hard snap is heard, at most every `snapCue.every` s: the catch at the give, or a slack tether
     // pulled taut by ends parting at `snapCue.speed` u/s or more.
-    const snap = caught / SHIP_MASS >= T.snapCue.pull || (!tow.taut && apart + j * inv >= T.snapCue.speed);
+    const snap = caught / frontMass >= T.snapCue.pull || (!tow.taut && apart + j * inv >= T.snapCue.speed);
     if (snap && world.time - world.tetherCueAt >= T.snapCue.every) {
       world.tetherCueAt = world.time;
-      world.emit('tetherSnapped', { sectorId: world.sector.id, x: at.x, y: at.y, pull: Math.round(Math.max(caught / SHIP_MASS, T.snapCue.pull)) });
+      world.emit('tetherSnapped', { sectorId: world.sector.id, x: at.x, y: at.y, pull: Math.round(Math.max(caught / frontMass, T.snapCue.pull)) });
     }
     // Back onto the give: only the container moves, so the hull is never shoved into anything by
     // it; the tug above is how the hull feels the pull.
@@ -196,8 +266,6 @@ export function stepTow(world, dt) {
   // still feels the pull through the tether above. Along the tether nothing changes.
   if (T.swing && dist > 1e-6) {
     const nx = d.x / dist, ny = d.y / dist;
-    const rx = at.x - ship.x, ry = at.y - ship.y;
-    const avx = ship.vx - ship.angVel * ry, avy = ship.vy + ship.angVel * rx;
     const across = (tow.vx - avx) * -ny + (tow.vy - avy) * nx;
     const k = Math.min(1, T.swing * dt);
     tow.vx -= -ny * across * k; tow.vy -= nx * across * k;
@@ -222,7 +290,51 @@ export function stepTow(world, dt) {
   if (tow.angle > Math.PI) tow.angle -= TAU;
   if (tow.angle < -Math.PI) tow.angle += TAU;
 
-  collide(world, tow, size, towBody(world));
+  return collide(world, tow, size, body);
+}
+
+// Two containers of the snake that meet are held apart along the line between their capsules' nearest points, by their masses, and
+// give back the tow's `bounce` of their closing speed: neither is hurt (SX, 2026-10-01: «Груз задамажится сам при столкновении не может»).
+function meetEachOther(world, list) {
+  if (list.length < 2 || world.docked) return;
+  const T = CONFIG.cargo.tow;
+  for (let i = 0; i < list.length; i++) for (let k = i + 1; k < list.length; k++) {
+    const a = list[i], b = list[k];
+    const ba = towBody(world, a), bb = towBody(world, b);
+    const ca = capsuleOf(a, ba), cb = capsuleOf(b, bb);
+    const near = segmentsNearest(world, ca, cb);
+    if (!near) continue;
+    const touch = ca.r + cb.r;
+    if (near.dist >= touch) continue;
+    const ma = towSize(world, a).mass, mb = towSize(world, b).mass;
+    // n from a to b.
+    const nx = near.dist > 1e-6 ? near.dx / near.dist : Math.cos(a.angle + Math.PI / 2), ny = near.dist > 1e-6 ? near.dy / near.dist : Math.sin(a.angle + Math.PI / 2);
+    const depth = touch - near.dist, share = mb / (ma + mb);
+    a.x -= nx * depth * share; a.y -= ny * depth * share;
+    b.x += nx * depth * (1 - share); b.y += ny * depth * (1 - share);
+    const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+    if (closing <= 0) continue;
+    const j = ((1 + T.bounce) * closing) / (1 / ma + 1 / mb);
+    a.vx -= (nx * j) / ma; a.vy -= (ny * j) / ma;
+    b.vx += (nx * j) / mb; b.vy += (ny * j) / mb;
+    world.cargoBumped({ x: near.ax + nx * ca.r, y: near.ay + ny * ca.r, speed: closing, what: 'cargo', tow: a });
+  }
+}
+
+// The nearest points of two capsules' segments (a's at ax, ay), the offset from a's to b's and its length; null for none.
+function segmentsNearest(world, a, b) {
+  // In a's frame, b's ends through the world's delta (the snake never spans a seam by more than it is long).
+  const b1 = world.delta(b.ax, b.ay, a.ax, a.ay), b2 = world.delta(b.bx, b.by, a.ax, a.ay);
+  const ux = a.bx - a.ax, uy = a.by - a.ay, vx = b2.x - b1.x, vy = b2.y - b1.y;
+  const wx = -b1.x, wy = -b1.y;
+  const A = ux * ux + uy * uy, B = ux * vx + uy * vy, C = vx * vx + vy * vy, D = ux * wx + uy * wy, E = vx * wx + vy * wy;
+  const den = A * C - B * B;
+  let s = den > 1e-9 ? clamp((B * E - C * D) / den, 0, 1) : 0;
+  let t = C > 1e-9 ? clamp((B * s + E) / C, 0, 1) : 0;
+  s = A > 1e-9 ? clamp((B * t - D) / A, 0, 1) : 0;
+  const px = ux * s, py = uy * s, qx = b1.x + vx * t, qy = b1.y + vy * t;
+  const dx = qx - px, dy = qy - py;
+  return { ax: a.ax + px, ay: a.ay + py, dx, dy, dist: Math.hypot(dx, dy) };
 }
 
 // What the container meets, in order: the hull, rocks, planets, pirates, droids, then a hole.
@@ -267,8 +379,8 @@ function collide(world, tow, size, body) {
         const points = blow >= H.ship[1] ? H.shipPoints[1] : blow >= H.ship[0] ? H.shipPoints[0] : 0;
         const x = P.x + nx * cap.r, y = P.y + ny * cap.r;
         if (points) world.damageShip(points, 'cargo', { x, y });
-        world.cargoBumped({ x, y, speed: closing, what: 'ship' });
-        if (!ship.alive) return;
+        world.cargoBumped({ x, y, speed: closing, what: 'ship', tow });
+        if (!ship.alive) return false;
       }
     }
   }
@@ -285,7 +397,7 @@ function collide(world, tow, size, body) {
     const nx = dist > 1e-6 ? -d.x / dist : 1, ny = dist > 1e-6 ? -d.y / dist : 0;
     const mass = a.moored ? Infinity : (a.radius / CONFIG.cargo.tow.rockUnit) ** 2;
     const closing = meet(P, nx, ny, a.vx, a.vy, mass, touch - dist, (dvx, dvy) => { a.vx += dvx; a.vy += dvy; });
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'rock' });
+    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'rock', tow });
   }
 
   // Planets' surfaces: held out, and bounced off.
@@ -296,7 +408,7 @@ function collide(world, tow, size, body) {
     if (dist >= touch) continue;
     const nx = dist > 1e-6 ? -d.x / dist : 1, ny = dist > 1e-6 ? -d.y / dist : 0;
     const closing = meet(P, nx, ny, 0, 0, Infinity, touch - dist, null);
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'planet' });
+    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'planet', tow });
   }
 
   // Stations' bodies (CONFIG.station.bodies, solid since 2026-10-01): held out and bounced off, as from a
@@ -310,7 +422,7 @@ function collide(world, tow, size, body) {
       if (!c) continue;
       // n from the container into the station.
       const closing = meet(P, -c.nx, -c.ny, 0, 0, Infinity, c.depth, null);
-      if (closing > 0) world.cargoBumped({ x: P.x - c.nx * cap.r, y: P.y - c.ny * cap.r, speed: closing, what: 'station' });
+      if (closing > 0) world.cargoBumped({ x: P.x - c.nx * cap.r, y: P.y - c.ny * cap.r, speed: closing, what: 'station', tow });
     }
   }
 
@@ -329,7 +441,7 @@ function collide(world, tow, size, body) {
     if (closing <= 0 || (p.cargoGrace || 0) > 0) continue;
     p.cargoGrace = H.pirate.grace;
     const x = P.x + nx * cap.r, y = P.y + ny * cap.r;
-    world.cargoBumped({ x, y, speed: closing, what: 'pirate' });
+    world.cargoBumped({ x, y, speed: closing, what: 'pirate', tow });
     if (closing < H.pirate.speed) continue;
     const amount = clamp(Math.round((m * closing) / H.pirate.per), 1, H.pirate.max);
     world.hurtPirate(p, 'cargo', { amount, x, y, aim: Math.atan2(-ny, -nx) });
@@ -343,14 +455,15 @@ function collide(world, tow, size, body) {
     if (dist >= touch) continue;
     const nx = dist > 1e-6 ? d.x / dist : 1, ny = dist > 1e-6 ? d.y / dist : 0;
     const closing = meet(P, nx, ny, dr.vx, dr.vy, CONFIG.droids.mass, touch - dist, (dvx, dvy) => { dr.vx += dvx; dr.vy += dvy; dr.spin += (dvx * ny - dvy * nx) * 0.02; });
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'droid' });
+    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'droid', tow });
   }
 
   // A black hole takes the container, and the ship with it.
   if (ship.alive && ship.holeGrace <= 0) {
     for (const h of world.holes) {
       const d = world.delta(tow.x, tow.y, h.x, h.y);
-      if (Math.hypot(d.x, d.y) < h.horizon) { world.transitHole(h); return; }
+      if (Math.hypot(d.x, d.y) < h.horizon) { world.transitHole(h); return true; }
     }
   }
+  return false;
 }

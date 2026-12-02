@@ -671,7 +671,7 @@ const LEGEND_COLS = 2;
 const crate = (r, x, y) => r.fill(Math.round(x - MAP.crate), Math.round(y - MAP.crate), 2 * MAP.crate, 2 * MAP.crate, PALETTE.amber);
 // Read again only when the ledger moves on: what is delivered, carried, lost or restored (a row of a menu, never the map, changes them).
 function cargoWaiting(map, ledger) {
-  const stamp = `${ledger.completed.size}|${ledger.active?.id ?? ''}|${ledger.stranded.size}|${ledger.restored.size}`;
+  const stamp = `${ledger.completed.size}|${(ledger.carried ?? []).map((r) => r.id).join(',')}|${ledger.stranded.size}|${ledger.restored.size}`;
   if (map.cargo?.stamp !== stamp) map.cargo = { stamp, list: authoredWaiting(ledger) };
   return map.cargo.list;
 }

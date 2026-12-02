@@ -322,6 +322,14 @@ export function failSpecial(world, cause) {
   return true;
 }
 
+// Whether a reference ship's run holds the pirates off while it is flown: its handler's `calm` (src/specialQuests.js; the MYSTERY MACHINE's,
+// SX, 2026-12-02: «Когда собираешь скуби-снеки, не должны на тебя пираты нападать»). While it does, no zone's roll, no guard that notices
+// the pilot, no reinforcement and no ambush (World.piratesHeldOff); a squad already fighting as it begins breaks off and flies away.
+export function calmRun(world) {
+  const s = world.special;
+  return !!s && s.stage === 'flying' && !!HANDLERS[s.id]?.calm;
+}
+
 // A pirate of a quest has gone down or run (World.killPirate, World.pirateGone): the wave's tally.
 export function noteSpecialPirate(world, p) {
   if (p.tag !== 'special' || !world.special?.q) return;

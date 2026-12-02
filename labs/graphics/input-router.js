@@ -75,7 +75,10 @@ export function createInputRouter(game) {
     const later = !open.help && !pausedNow && !listTook && !!game.beat?.standing() && (key('back') || key('close'));
     if (later) game.beat.later();
     const escape = !later && key('back') && !listTook && !open.help && (pausedNow || world.docked || !menuOpen(world.selected, game.menu.closed, world.docked));
-    if (escape && pausedNow && pause.menu.page !== 'main') pause.leavePausePage();
+    // Docked, Escape is the way out, as UNDOCK (SX, 2026-12-02: «андок можно было бы сделать ... на escape»); the home garage, which lets
+    // its ship go through the room, and a berth still being entered or left pause as before.
+    if (escape && !pausedNow && world.docked && world.leaveStation()) sound.play('menu');
+    else if (escape && pausedNow && pause.menu.page !== 'main') pause.leavePausePage();
     else if (escape && !open.help) pause.press(pausedNow);
     // The workshop's keys (H, R), the lab's only (labs/graphics/lab-keys.js); the game has none.
     game.labKeys?.();
@@ -121,6 +124,10 @@ export function createInputRouter(game) {
     // so a pop-up that lets the controls go, a typed word, never undocks. Not in MOUSE + HOTKEYS, where no key flies: there the berth's
     // menu row (its click, or its number) is the way out.
     if (!open.help && (game.schemes?.keysFly() ?? true) && key('undock') && world.leaveStation()) sound.play('menu');
+    // The jump's key leaves a berth too (SX, 2026-12-02: «андок можно было бы сделать на прыжок»), in either scheme (its Space in
+    // MOUSE + HOTKEYS).
+    else if (!open.help && world.docked && codesIn('jump', game.schemes?.scheme() ?? 'K').some((c) => input.tapped(c))
+      && world.leaveStation()) sound.play('menu');
   }
 
   // The frame's keys: the two-tabs window's, the page's settings, then the screen that is open (labs/graphics/screens.js, which

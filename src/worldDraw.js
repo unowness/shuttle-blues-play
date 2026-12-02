@@ -22,10 +22,9 @@ import { npcCraft } from './npcShips.js';
 import { drawPestered } from './pester.js';
 import { drawWreck } from './wrecked.js';
 import { drawSuitcase, PLANET_ID } from './errands.js';
-import { drawRecorderLying, drawRecorderAboard } from './chorusArt.js';
 import { drawSpecial, drawFlownShip, boarded } from './specials.js';
 import { dockView } from './docking.js';
-import { towSize, anchorOf } from './tow.js';
+import { towSize, towBody, anchorOf, tailOf } from './tow.js';
 import { liftOffset, cargoHeight, passedOver, underShip } from './trick.js';
 import { drawDroid, drawServiceFx, DROID_INKS, DROID_CAPTION, droidFootprint } from './droids.js';
 import { drawOil } from './oil.js';
@@ -795,8 +794,6 @@ class WorldDrawing {
     // The second round: a ship held by pirates, a wreck sparking (src/pester.js, src/wrecked.js).
     drawPestered(this, r);
     drawWreck(this, r, t);
-    // A voice's recorder where it lies (src/chorus.js, COMMONS's chain).
-    drawRecorderLying(this, r, t);
     drawSpecial(this, r, t);
 
     // A visitor out of O-08 (src/traffic.js), on its pass (its name over its words, as a friendly ship's).
@@ -894,44 +891,49 @@ class WorldDrawing {
 
     lap('cargo');
     // Diving into a station's dock and rising with the hull (src/docking.js; the page's `cargoShade`, labs/graphics/world-art.js): as
-    // faint as the hull is drawn, unseen while it is under the station.
-    const cargoShade = this.cargo ? (this.cargoShade?.() ?? 1) : 0;
-    if (this.cargo && cargoShade > 0.01) {
+    // faint as the hull is drawn, unseen while it is under the station. The snake (2026-12-02): each container on its dotted tether to
+    // the one before it, the first to the hull.
+    const cargoShade = this.cargos.length ? (this.cargoShade?.() ?? 1) : 0;
+    if (cargoShade > 0.01) {
       const c = CONFIG.cargo;
-      const size = towSize(this);
-      const tow = this.cargo;
-      const a = this.project(r, tow.x, tow.y);
-      // Lifted after the hull in a jump (src/trick.js cargoHeight), toward the light and grown as the hull is (LIFT).
-      const up = this.stunts?.trick ? liftOffset(cargoHeight(this), this.ship.radius) : null;
-      if (up) { a.x += up.dx; a.y += up.dy; }
-      const job = this.ledger.activeJob(), drawn = containerArt(this, job);
-      const art = drawn?.model, scale = (drawn?.scale ?? c.spriteScale * size.scale) * (up ? up.grow : 1);
-      // The container is drawn pointing up, like a hull, with its pull end on top; turned by
-      // its heading (src/tow.js: toward the anchor while it pulls) plus a quarter turn.
-      const ux = Math.cos(tow.angle), uy = Math.sin(tow.angle);
-      const half = art ? halfHeight(r, art, scale) : 0;
-      // A dotted tether from the container's pull end to the back of the DRAWN hull (it reaches
-      // further back than the anchor): straight while it pulls, sagging to one side by what it
-      // has to spare while slack, so a load running up on the hull is seen before it hits.
       const ship = this.project(r, this.ship.x, this.ship.y);
       if (this.ship.airborne) { const lift = liftOffset(this.ship.air, this.ship.radius); ship.x += lift.dx; ship.y += lift.dy; }
       const rear = this.ship.drawnRear();
-      const from = { x: a.x + ux * half, y: a.y + uy * half };
-      const to = { x: ship.x - Math.cos(this.ship.angle) * rear, y: ship.y - Math.sin(this.ship.angle) * rear };
-      const at = anchorOf(this.ship);
-      const spare = Math.max(0, tow.length - Math.hypot(tow.x - at.x, tow.y - at.y));
-      const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
-      const sag = Math.min(spare * 0.5, 36);
-      const side = (ux * dy - uy * dx) >= 0 ? 1 : -1;
-      const mx = (from.x + to.x) / 2 + (len > 1 ? (-dy / len) * sag * side : 0);
-      const my = (from.y + to.y) / 2 + (len > 1 ? (dx / len) * sag * side : 0);
-      const marks = clamp(Math.round(len / 18), 3, 8);
-      for (let i = 1; i <= marks; i++) {
-        const k = i / (marks + 1), q = 1 - k;
-        r.glyph(c.tetherGlyph, q * q * from.x + 2 * q * k * mx + k * k * to.x, q * q * from.y + 2 * q * k * my + k * k * to.y, c.color, 0.9 * cargoShade);
+      // Lifted after the hull in a jump (src/trick.js cargoHeight), toward the light and grown as the hull is (LIFT).
+      const up = this.stunts?.trick ? liftOffset(cargoHeight(this), this.ship.radius) : null;
+      // The front end of each tether: the back of the DRAWN hull (it reaches further back than the anchor), then each container's tail.
+      let to = { x: ship.x - Math.cos(this.ship.angle) * rear, y: ship.y - Math.sin(this.ship.angle) * rear };
+      let anchor = anchorOf(this.ship);
+      for (const tow of this.cargos) {
+        const size = towSize(this, tow);
+        const a = this.project(r, tow.x, tow.y);
+        if (up) { a.x += up.dx; a.y += up.dy; }
+        const job = this.ledger.job(tow.id) ?? this.ledger.activeJob(), drawn = containerArt(this, job);
+        const art = drawn?.model, scale = (drawn?.scale ?? c.spriteScale * size.scale) * (up ? up.grow : 1);
+        // The container is drawn pointing up, like a hull, with its pull end on top; turned by
+        // its heading (src/tow.js: toward the anchor while it pulls) plus a quarter turn.
+        const ux = Math.cos(tow.angle), uy = Math.sin(tow.angle);
+        const half = art ? halfHeight(r, art, scale) : 0;
+        // A dotted tether from the container's pull end to its front: straight while it pulls, sagging to one side by what it has to
+        // spare while slack, so a load running up on the hull is seen before it hits.
+        const from = { x: a.x + ux * half, y: a.y + uy * half };
+        const spare = Math.max(0, tow.length - Math.hypot(tow.x - anchor.x, tow.y - anchor.y));
+        const dx = to.x - from.x, dy = to.y - from.y, len = Math.hypot(dx, dy);
+        const sag = Math.min(spare * 0.5, 36);
+        const side = (ux * dy - uy * dx) >= 0 ? 1 : -1;
+        const mx = (from.x + to.x) / 2 + (len > 1 ? (-dy / len) * sag * side : 0);
+        const my = (from.y + to.y) / 2 + (len > 1 ? (dx / len) * sag * side : 0);
+        const marks = clamp(Math.round(len / 18), 3, 8);
+        for (let i = 1; i <= marks; i++) {
+          const k = i / (marks + 1), q = 1 - k;
+          r.glyph(c.tetherGlyph, q * q * from.x + 2 * q * k * mx + k * k * to.x, q * q * from.y + 2 * q * k * my + k * k * to.y, c.color, 0.9 * cargoShade);
+        }
+        if (art) drawSprite(r, art, t, a.x, a.y, { scale, angle: tow.angle + Math.PI / 2, alpha: cargoShade, inks: drawn.inks });
+        else r.glyph(c.glyph, a.x, a.y, c.color, cargoShade, 1.6);
+        // The next tether is made fast at this one's tail, as drawn and in the world.
+        to = { x: a.x - ux * half, y: a.y - uy * half };
+        anchor = tailOf(tow, towBody(this, tow));
       }
-      if (art) drawSprite(r, art, t, a.x, a.y, { scale, angle: tow.angle + Math.PI / 2, alpha: cargoShade, inks: drawn.inks });
-      else r.glyph(c.glyph, a.x, a.y, c.color, cargoShade, 1.6);
     }
 
     lap('sparks');
@@ -941,7 +943,6 @@ class WorldDrawing {
     const s = this.project(r, this.ship.x, this.ship.y);
     if (boarded(this)) drawFlownShip(this, r, s.x, s.y, t); else this.ship.draw(r, s.x, s.y);
     drawSuitcase(this, r);
-    drawRecorderAboard(this, r, t);
     lap(null);
   }
 }

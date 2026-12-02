@@ -277,7 +277,7 @@ function ambush(world, e) {
   const A = E().ambush, ship = world.ship, rng = world.rng('pirate');
   if (leftToGo(world, e) < A.minLeft) { e.ambushed = true; return; }
   e.tryAt = world.time + 1;
-  if (world.encounter || world.sector.hidden || world.docked || world.inSafeZone(ship.x, ship.y)) return;
+  if (world.encounter || world.sector.hidden || world.docked || world.inSafeZone(ship.x, ship.y) || world.piratesHeldOff()) return;
   const total = A.squad.reduce((n, [, w]) => n + w, 0);
   let u = rng() * total, count = A.squad[A.squad.length - 1][0];
   for (const [n, w] of A.squad) { u -= w; if (u < 0) { count = n; break; } }

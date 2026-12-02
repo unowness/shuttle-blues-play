@@ -88,9 +88,7 @@ export const QUESTS = {
   // сыпется», then «этот»): its glyphs at `scale` of the world's cell (the cargo container's 1.0, a cache's 1.15: SX, «рядом с кораблем
   // не должно ощущаться резкое изменение масштаба»). Since SX, 2026-10-17 («чтобы он сбоку пристегивался к кораблю и сбоку торчал, когда мы
   // летим. Лучше так, наверное. Отличить его от обычного груза»): clamped to the hull's left side, `clamp` px of bar from the hull's drawn
-  // side to its handle, standing out from it, no rope. `rope`, `swing` and `side` are the voice recorder's (src/chorusArt.js), which hangs as
-  // the suitcase did: `rope` px of rope from the hull's drawn rear to its handle, swinging by `swing` (two waves: [rad, rad/s, rad, rad/s]),
-  // turned `side` rad off the line behind while a cargo is towed (the two never cross);
+  // side to its handle, standing out from it, no rope;
   // `spill`: a bit of what is packed comes out every `every` s plus up to `jitter` s, a `skip` share of the moments with none, lives
   // `life` s, flies `speed` px/s away from the ship within `spread` rad, turns by up to `spin` rad/s, drawn at `size`.
   // The money quests' pays since the economy SX chose (2026-10-04: «по экономике согласен»; Codex's study, proposal.json `quests`):
@@ -113,6 +111,11 @@ export const QUESTS = {
     // up to that much more), and not again within `rest` s of the last one's end, however it ended. Both are in memory only, as the
     // other rests are. Done when a job is taken; nothing of its own is paid (the freight pays by itself).
     freight: { wait: 90, rest: 300 },
+    // The ruin to restore next (src/nextRuin.js; SX, 2026-12-02: «Фиолетовая метка ... пусть будет появляться в каком-то диапазоне как бы от
+    // станции. Не все время висеть»): its marks (the pointer on the rim, its ring on the locator, the plate's arrow) stand while the ship is
+    // in the ruin's sector, or within `near` u of it across a seam, half a sector (src/worldScale.js: a sector is 10,800 u), or while the
+    // pilot has picked its plate; its plate, the tracker's row and the map keep it everywhere.
+    nextRuin: { near: spread(3600) },
     // The memory of the last 20 minutes and its counterweights (src/pacing.js; SX, 2026-10-02: «сколько раз за последние 20 минут
     // пилот встретил такого нпс и постепенно повышать вероятности встретить другого типа и также с квестами»). A note (a kind
     // offered, a ship met or asked about) counts 1 and fades over `window` s of the pilot's clock; a count weighs `lean` per
@@ -198,10 +201,13 @@ export const QUESTS = {
       // trail); `need` of them taken within the clock wins. The clock: the way through the trails a win needs (src/scoobySnacks.js
       // trailWay: the nearest first, as many as hold `need`) at `speed` u/s and `slack` s over. Measured 2026-10-21 (a bot on the van's
       // chassis steering its velocity at up to 500 u/s, 18 plans: 6 sectors x 3 seeds): the 75 taken in 39-51 s; the clock 1:24-1:48,
-      // 1.9 to 2.4 times that, for a pilot's hands («надо еще таймер подобрать удобный»). A snack is taken within the coin's reach (CONFIG.pickup.collectRadius) and the hull's, `nose` u
+      // 1.9 to 2.4 times that, for a pilot's hands («надо еще таймер подобрать удобный»). Much easier since SX, 2026-12-02 («Легче гораздо
+      // квест должен быть»): 50 of the 100 (75 until then), the clock at a pace of 200 u/s and 60 s over (270 and 45): measured on 18 plans
+      // (6 sectors x 3 seeds), 1:28-1:49 for a way about two thirds as long (1:15-1:50 for the 75 before); and no pirate comes for the pilot
+      // while it runs (src/specialQuests.js scooby `calm`). A snack is taken within the coin's reach (CONFIG.pickup.collectRadius) and the hull's, `nose` u
       // more for the drawing's nose. `smoke`: the pipes' puffs (src/scoobySnacks.js stepSmoke). `art`: the snack drawn (SX's K1 LINE).
-      scooby: { trails: 4, per: 25, need: 75, gap: 70, legs: 6, leg: 380, turn: 0.75, clear: 520, edge: 0.08, apart: 650, tries: 60,
-        speed: 270, slack: 45, nose: 18, road: 25,
+      scooby: { trails: 4, per: 25, need: 50, gap: 70, legs: 6, leg: 380, turn: 0.75, clear: 520, edge: 0.08, apart: 650, tries: 60,
+        speed: 200, slack: 60, nose: 18, road: 25,
         smoke: { every: 0.045, life: 1.1, speed: 80, carry: 0.15, drag: 2.4, scatter: 0.55, moving: 140, max: 120, grow: 1.1,
           ink: '#B7BEC6', alpha: 0.85, glyphs: ['·', '∘', 'o', 'O', 'O'] },
         art: { scale: 0.5, spin: 1.1, body: '#C47A45', knob: '#EDD3A2' } },
@@ -229,23 +235,8 @@ export const QUESTS = {
     errand: {
       pay: 450, reach: 460, minLeg: spread(2500), maxLeg: spread(9000),
       ambush: { after: 0.4, min: 900, max: 2600, minLeft: 1500, squad: [[2, 0.6], [3, 0.4]] },
-      suitcase: { scale: 1.05, clamp: 7, rope: 26, swing: [0.28, 1.4, 0.08, 3.1], side: 0.6,
+      suitcase: { scale: 1.05, clamp: 7,
         spill: { every: 0.6, jitter: 0.4, skip: 0.25, life: [1.6, 2.5], speed: [34, 80], spread: 1.8, spin: 4, size: 1.15 } },
     },
-    // `chorus`, COMMONS's chain THE CHORUS (src/chorus.js; SX, 2026-10-15: «Давай цепочку»): it begins when the pilot comes within `hear` u
-    // of the ring restored (a little past its window's 620, so the ring and the pieces over it are on the screen), and the AI greets again once the pilot has been `again` times as far; a recorder buoy lies `clear` u off
-    // everything in its sector and is taken within `reach` u; each voice played back pays an errand's pay (src/pacing.js 'planet'), the
-    // four back `finale` CR once. `beat`: how long a piece stands before the next (s): `base` and `perChar` a recording by its length,
-    // `noise` the static, `hole` a missing one. `line`: a said piece over the station (src/feedback.js) lives `life` s, `shown` at once.
-    // `art`, the recorder (SX's C2, labs/graphics/sketches/quest-objects.html; src/chorusArt.js): drawn at `lying` of the world's cell where
-    // it lies and `carried` on the rope (the suitcase's rope and swing, turned to the other side); its inks COMMONS's own tones (the RING
-    // look's `lit` and `mid`, labs/graphics/station-art.js) and its pupil white as the ring's lamps; the AI's own words in `own`.
-    chorus: { hear: 750, again: 2, clear: 700, reach: 460, finale: 1000,
-      beat: { base: 0.9, perChar: 0.05, noise: 1.2, hole: 1.6 },
-      line: { life: 6, shown: 3 },
-      // The recorder on the way home (src/chorus.js playOnTheWay; the text pass of 2026-10-24): its first line `first` s after it is taken, the
-      // next each `gap` s after the one before has stood its time (CLIPPER's pace, src/clipper.js readLife).
-      road: { first: 1.5, gap: 6 },
-      art: { lying: 1.35, carried: 1.05, body: '#A99BE0', inner: '#7e73a6', own: '#A99BE0' } },
   },
 };

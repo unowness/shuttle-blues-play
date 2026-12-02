@@ -259,7 +259,7 @@ function plateLayout(r, world, target, { live = true, far = false } = {}) {
   target.actions.slice(0, CONFIG.interaction.maxActions).forEach((action, i) => {
     const note = action.note && !shortOfCredits(action.note) ? action.note : null;
     // (Its words in the pilot's language, src/lang.js tr, whole before the money in them is told apart.)
-    rows.push({ key: String(i + 1), label: tr(action.label), disabled: action.disabled, inline: action.cargo || !note ? null : tr(note), quest: QUEST_INKS[tones[i]] ?? null });
+    rows.push({ key: String(i + 1), label: tr(action.label), disabled: action.disabled, inline: action.cargo || !note ? null : tr(note), quest: QUEST_INKS[tones[i]] ?? null, exit: !!action.exit });
     if (note && action.cargo) rows.push({ key: '', label: tr(note) });
   });
   // A docked ship's menu is its way out and cannot be dismissed (labs/graphics/input-router.js), so it offers no CLOSE.
@@ -300,7 +300,8 @@ function paintPlate(r, target, L, x, y, live) {
   said.forEach((l, i) => win.text(l, p.cx, p.y(i), INK.text));
   rows.forEach((rw, k) => {
     const Y = p.y(kRows + k), muted = rw.disabled || far;
-    const ink = far ? INK.faint : rw.disabled ? INK.faint : rw.back ? INK.label : INK.text;
+    // A berth's UNDOCK says its words in its keycap's red (src/world.js undockLast).
+    const ink = far ? INK.faint : rw.disabled ? INK.faint : rw.back ? INK.label : rw.exit && rw.quest ? rw.quest : INK.text;
     const runs = (text, base) => (muted ? [[text, INK.faint]] : moneyRuns(text, base));
     const wx = p.cx + win.keyWidth(rw.key || '1', null) + ORG.keyWord * cw - KEYCAP_PAD + m.capLeft;
     if (!rw.key) { win.part({ runs: runs(rw.label, INK.label) }, wx, Y); return; }

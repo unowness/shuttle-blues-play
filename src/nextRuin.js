@@ -7,6 +7,9 @@
 // being a row of it (labs/graphics/tracker.js). Done when it is restored (src/ruinWork.js), and the next one stands at once; none once
 // every ruin is (the boss's quest then, src/bossQuest.js). Derived from the ledger every time it is asked, never saved, so a save from
 // before it has it at the load. The side quest to restore a ruin (src/quests.js `rebuild`) never offers this one beside it.
+// Its marks stand only near it (SX, 2026-12-02: «Фиолетовая метка ... пусть будет появляться в каком-то диапазоне как бы от станции. Не все
+// время висеть, немножко утомляет»): the plate's `markNear` (CONFIG.quests.nextRuin.near; src/tasks.js markShown).
+import { CONFIG } from './config.js';
 import { sectorById } from './sectors.js';
 import { sectorOpen } from './frontier.js';
 import { ruinDef, isRestored, stillToInvest, formatCR } from './ruins.js';
@@ -37,7 +40,7 @@ export function nextRuinQuest(world) {
   return {
     id: nextRuinQuestId(id), kind: 'ruin', tone: 'story', title: QL.restore.title(def.label),
     sub: QL.restore.sub(def.sectorLabel, formatCR(stillToInvest(L, def))), pointer: def.label,
-    target: { sectorId: def.sectorId, x: def.x, y: def.y, stationId: def.id, mark: def.id },
+    target: { sectorId: def.sectorId, x: def.x, y: def.y, stationId: def.id, mark: def.id }, markNear: CONFIG.quests.nextRuin.near,
     done: [QL.restore.done(def.label), QL.restore.doneSub()],
   };
 }

@@ -1,9 +1,9 @@
 // Delivery contracts.
 //
-// One contract is active at a time, and it is carried as a visual follower
-// rather than a simulated load. That is deliberate: the point of this stage is
-// to find out whether travelling between two stations is worth doing, not to
-// build cargo dynamics.
+// Since 2026-12-02 the pilot carries up to CONFIG.cargo.chain.max contracts at once, hung one behind another on tethers (SX: «карго,
+// грузы можно собирать змейкой и развозить по очереди. Но в таком случае метки надо как бы показывать поочередно»): the ledger's
+// `carried`, in the snake's order from the hull, each its own job, clock and terms. One of them is led to (`lead`): the bearing and the
+// mark show its station alone, chosen by the world (src/delivery.js pickLead: SX's C1 NEAREST). Until then one contract was carried.
 //
 // Rewards are credited through `completeContract`, which is written to be safe
 // to call more than once with the same contract. That discipline matters now
@@ -37,8 +37,7 @@ const DEPOT = 'station-depot-k04', YARD = 'station-yard-k05';
 const COMMONS = 'station-commons-j06', SPOOL = 'station-spool-j06';
 const APIARY = 'station-apiary-k06', WHARF = 'station-wharf-k06';
 // Each authored contract's words (the text pass SX approved on 2026-10-24, codex/text-review/2026-10-24): `offer` what its sender's people say
-// of it while it is offered, `handoff` what the receiver's say once it is delivered (src/stationTalk.js); CONCOURSE's, once its AI speaks in its
-// own words again (src/chorus.js chorusDone), `offerOwn` and `handoffOwn`, lowercase as its own words are.
+// of it while it is offered, `handoff` what the receiver's say once it is delivered (src/stationTalk.js).
 export const CONTRACTS = [
   { id: 'contract-coolant-01', label: 'COOLANT CELLS', from: DD, to: R12, size: 'medium', share: 1.49,
     offer: 'CAN YOU RUN THIS COOLANT OVER TO POSTMARK? THEIR DISH DRIVE KEEPS OVERHEATING.', handoff: 'THANK YOU. WITH THE NEW COOLANT, WE SHOULD BE ABLE TO TRANSMIT WITHOUT STOPPING.' },
@@ -61,15 +60,15 @@ export const CONTRACTS = [
     offer: 'COULD YOU TAKE THIS PAINT TO AXLE? THEIR BERTH MARKINGS ARE WEARING OFF. WE MATCHED THE OLD COLOUR.', handoff: "THANKS. I CAN STILL SEE THE OLD LINES, SO WE WON'T HAVE TO MEASURE THEM OUT AGAIN." },
   // The four working stations east (2026-09-30), two each, their own goods, priced by the rule above.
   { id: 'contract-bread-01', label: 'BREAD LOAVES', from: COMMONS, to: DD, size: 'small', share: 1.16,
-    offer: "AND TAKE THE BREAD TO AXLE. THE REPAIR CREW'S SHIFT STARTS SOON.", handoff: "THANKS. I'LL PUT IT ASIDE FOR THE CREW'S NEXT SHIFT.", offerOwn: 'the repair crew at AXLE is waiting for bread. could you take it to them, please?' },
+    offer: "AND TAKE THE BREAD TO AXLE. THE REPAIR CREW'S SHIFT STARTS SOON.", handoff: "THANKS. I'LL PUT IT ASIDE FOR THE CREW'S NEXT SHIFT." },
   { id: 'contract-blankets-01', label: 'WOOL BLANKETS', from: COMMONS, to: R12, size: 'medium', share: 0.96,
-    offer: "IT'S COLD IN THE SORTING ROOM AGAIN. HAVE THE BLANKETS BEEN SENT TO POSTMARK?", handoff: "THANK YOU. WE'LL HAND THESE OUT NOW.", offerOwn: 'please take these blankets to POSTMARK. their sorting room is still cold.' },
+    offer: "IT'S COLD IN THE SORTING ROOM AGAIN. HAVE THE BLANKETS BEEN SENT TO POSTMARK?", handoff: "THANK YOU. WE'LL HAND THESE OUT NOW." },
   { id: 'contract-rods-01', label: 'FUEL RODS', from: SPOOL, to: YARD, size: 'large', share: 1.01,
     offer: 'FUEL RODS FOR RIVET. THE GRADE MATCHES THEIR ORDER.', handoff: "THANKS. I'LL GET THESE OVER TO THE REACTOR." },
   { id: 'contract-filters-01', label: 'AIR FILTERS', from: SPOOL, to: APIARY, size: 'small', share: 0.99,
     offer: "AIR FILTERS FOR HONEYCOMB. I'VE CHECKED: THEY FIT ALL SEVEN CELLS.", handoff: 'THANK YOU. THESE WILL GO IN THE FAR CELL. ITS FILTERS ARE OVERDUE FOR REPLACEMENT.' },
   { id: 'contract-sprouts-01', label: 'SPROUTS', from: APIARY, to: COMMONS, size: 'small', share: 1.06,
-    offer: "THESE SEEDLINGS ARE FOR CONCOURSE. WE'VE HELD THEM HERE UNTIL THE DOCK REOPENED.", handoff: 'THE COMMUNAL SECTIONS ARE READY FOR THE SEEDLINGS. YOU CAN BRING THEM THROUGH.', handoffOwn: 'thank you. the communal sections are ready for planting.' },
+    offer: "THESE SEEDLINGS ARE FOR CONCOURSE. WE'VE HELD THEM HERE UNTIL THE DOCK REOPENED.", handoff: 'THE COMMUNAL SECTIONS ARE READY FOR THE SEEDLINGS. YOU CAN BRING THEM THROUGH.' },
   { id: 'contract-honey-01', label: 'HONEY JARS', from: APIARY, to: DEPOT, size: 'medium', share: 1.07,
     offer: 'THIS HONEY IS GOING TO STACK. THE JARS ARE ALL FROM THE SAME BATCH, PACKED AND READY.', handoff: 'AH, THE HONEY. I LEFT SPACE FOR IT OVER THERE.' },
   { id: 'contract-cable-01', label: 'CABLE REELS', from: WHARF, to: SPOOL, size: 'large', share: 0.93,
@@ -310,8 +309,11 @@ export function deliveryPay(contract, elapsed, timing = timingNow()) {
   return { pay, par, elapsed: t, change, status };
 }
 
+// Whether a contract's cargo is in the snake (a ledger of a check may be a plain object with `active` alone).
+export const isCarried = (ledger, id) => (ledger.carried ? ledger.carried.some((r) => r.id === id) : ledger.active?.id === id);
+
 // Contracts this station is currently offering: not already completed, not
-// the one already being carried, and not one whose cargo lies stranded in
+// one already being carried, and not one whose cargo lies stranded in
 // space. That cargo is the contract now; the station has no second copy.
 export function offersAt(stationId, ledger) {
   // A ruin (src/ruins.js) offers nothing until it is restored, and nothing is sent to
@@ -330,13 +332,13 @@ export function offersAt(stationId, ledger) {
     c.from === stationId &&
     pool.includes(c.to) &&
     !ledger.completed.has(c.id) &&
-    ledger.active?.id !== c.id &&
+    !isCarried(ledger, c.id) &&
     !ledger.stranded.has(c.id));
   if (own.length) return own.sort((a, b) => Number(planned.has(b.to)) - Number(planned.has(a.to)));
   // Then the next run from here: numbered past every run from here already
   // done, carried or lying in space.
   let n = 0;
-  const taken = (id) => ledger.completed.has(id) || ledger.active?.id === id || ledger.stranded.has(id);
+  const taken = (id) => ledger.completed.has(id) || isCarried(ledger, id) || ledger.stranded.has(id);
   while (taken(`run:${stationId}:${n}`)) n++;
   // An extra place in this offer's draw favours the planned lane while other working destinations remain possible.
   // Accepted/stranded jobs retain their frozen endpoints and quote; contractById itself keeps its ordinary meaning.
@@ -383,7 +385,10 @@ function readStranded(s) {
 // `world.ledger`, and the save's `ledger` keeps its shape and keys (checks/save-migrations.mjs reads every fixture through it).
 export class Progress {
   constructor() {
-    this.active = null;          // { id, acceptedAt, job, lostOnce? }: acceptedAt on this.clock; `lostOnce` a cargo taken back after a wreck
+    // The snake (2026-12-02): the cargo carried, from the hull back, each { id, acceptedAt, job, lostOnce? }: acceptedAt on this.clock;
+    // `lostOnce` a cargo taken back after a wreck. `lead` the id of the one led to (the world's pick, src/delivery.js pickLead), not saved.
+    this.carried = [];
+    this.lead = null;
     this.clock = 0;              // seconds of flight, the pilot's own; saved
     this.completed = new Set();  // contract ids paid out, ever
     this.credits = 0;
@@ -431,12 +436,38 @@ export class Progress {
     this.terra = null;
   }
 
+  // The cargo led to: the record of `lead`, else the first in the snake; null when nothing is carried. Set, it is the whole snake of
+  // one cargo (or none), as a ledger was before the snake: what an older check or a lab scene writes.
+  get active() {
+    return this.carried.find((r) => r.id === this.lead) ?? this.carried[0] ?? null;
+  }
+  set active(record) {
+    this.carried = record ? [record] : [];
+    this.lead = record ? record.id : null;
+  }
+
+  // The carried record of `contractId`, or null.
+  carriedRecord(contractId) {
+    return this.carried.find((r) => r.id === contractId) ?? null;
+  }
+  // Whether the snake has room for one more (CONFIG.cargo.chain.max).
+  hasRoom() {
+    return this.carried.length < CONFIG.cargo.chain.max;
+  }
+  // The cargo led to from now on, if it is carried; the first in the snake when it is not. Returns the lead.
+  setLead(contractId) {
+    this.lead = this.carriedRecord(contractId) ? contractId : (this.carried[0]?.id ?? null);
+    return this.lead;
+  }
+
   // The job of a cargo carried or lying in space, or null.
   job(contractId) {
-    if (this.active?.id === contractId) return this.active.job;
+    const carried = this.carriedRecord(contractId);
+    if (carried) return carried.job;
     return this.stranded.get(contractId)?.job ?? null;
   }
 
+  // The job of the cargo led to, or null.
   activeJob() {
     return this.active?.job ?? null;
   }
@@ -444,18 +475,29 @@ export class Progress {
   // Seconds the cargo of `contractId` has been on the clock, carried or lying in
   // space; null when it is neither.
   elapsed(contractId) {
-    const record = this.active?.id === contractId ? this.active : this.stranded.get(contractId);
+    const record = this.carriedRecord(contractId) ?? this.stranded.get(contractId);
     return record && Number.isFinite(record.acceptedAt) ? Math.max(0, this.clock - record.acceptedAt) : null;
   }
 
-  // Taking a cargo freezes its job at the tariff of this moment (quoteJob).
+  // Taking a cargo freezes its job at the tariff of this moment (quoteJob), and hangs it at the snake's tail.
   accept(contract, atTime = this.clock, restored = this.restored.size) {
-    if (this.active) return { ok: false, reason: 'ALREADY CARRYING CARGO' };
     if (this.completed.has(contract.id)) return { ok: false, reason: 'ALREADY DELIVERED' };
+    if (this.carriedRecord(contract.id)) return { ok: false, reason: 'ALREADY CARRYING CARGO' };
     if (this.stranded.has(contract.id)) return { ok: false, reason: 'CARGO IS STRANDED' };
+    if (!this.hasRoom()) return { ok: false, reason: 'CARGO FULL' };
     const job = quoteJob(contract, restored);
-    this.active = { id: contract.id, acceptedAt: atTime, job };
+    this.carried.push({ id: contract.id, acceptedAt: atTime, job });
+    if (!this.carriedRecord(this.lead)) this.lead = contract.id;
     return { ok: true, contract, job, quote: jobQuote(job) };
+  }
+
+  // A cargo out of the snake, whatever its place in it; the lead moves to the first left when it was the lead. Returns its record.
+  unhitch(contractId) {
+    const i = this.carried.findIndex((r) => r.id === contractId);
+    if (i < 0) return null;
+    const [record] = this.carried.splice(i, 1);
+    if (this.lead === contractId || !this.carriedRecord(this.lead)) this.lead = this.carried[0]?.id ?? null;
+    return record;
   }
 
   // Idempotent on purpose. A second call with the same contract reports the
@@ -465,13 +507,14 @@ export class Progress {
     if (this.completed.has(contract.id)) {
       return { ok: true, alreadySettled: true, reward: 0, credits: this.credits };
     }
-    if (this.active?.id !== contract.id) {
+    const record = this.carriedRecord(contract.id);
+    if (!record) {
       return { ok: false, reason: 'NOT CARRYING THIS CARGO' };
     }
     // The clock sets the pay (CONFIG.delivery), on the job's frozen basis and tariff.
-    const settled = jobPay(this.active.job, this.clock - (this.active.acceptedAt || 0));
+    const settled = jobPay(record.job, this.clock - (record.acceptedAt || 0));
     this.completed.add(contract.id);
-    this.active = null;
+    this.unhitch(contract.id);
     this.credits += settled.pay;
     return { ok: true, alreadySettled: false, reward: settled.pay, credits: this.credits, timing: settled };
   }
@@ -508,11 +551,10 @@ export class Progress {
   // A wreck leaves the cargo where it fell. Doc 03: the same cargo goes back to
   // AVAILABLE with a new position and trace, and no carrier. Credits and
   // delivery history are never lost. Returns the contract, or null when
-  // nothing was being carried.
-  strandActive(record) {
-    const lost = this.active;
+  // that cargo was not carried. Each cargo of the snake is left on its own (`contractId`; the lead when not given).
+  strandActive(record, contractId = this.active?.id) {
+    const lost = this.unhitch(contractId);
     if (!lost) return null;
-    this.active = null;
     // The cargo keeps its clock and its job while it lies in space, and the moment it
     // was lost, from which it waits CONFIG.stranded.returnAfter to be taken back.
     this.stranded.set(lost.id, { ...record, acceptedAt: lost.acceptedAt, job: lost.job, lostAt: this.clock });
@@ -541,29 +583,29 @@ export class Progress {
   // A wreck where cargo cannot be left lying (the hidden sector: nothing outside it
   // can point back in, SX, 2026-09-30): the cargo goes back to its sending station
   // and is offered again, as if never taken. No stranded record, no trace. Returns
-  // the contract, or null when nothing was being carried.
-  returnActive() {
-    const lost = this.active;
-    if (!lost) return null;
-    this.active = null;
-    return lost.job;
+  // the contract, or null when that cargo was not carried (`contractId`; the lead when not given).
+  returnActive(contractId = this.active?.id) {
+    const lost = this.unhitch(contractId);
+    return lost ? lost.job : null;
   }
 
   // Taking a stranded cargo is accepting it again, from where it lies. Same
   // shape as complete(): a repeat reports the settled state and changes nothing.
   recover(contractId, atTime = this.clock) {
     if (!this.stranded.has(contractId)) {
-      return this.active?.id === contractId
-        ? { ok: true, alreadySettled: true, contract: this.active.job }
+      const carried = this.carriedRecord(contractId);
+      return carried
+        ? { ok: true, alreadySettled: true, contract: carried.job }
         : { ok: false, reason: 'CARGO NO LONGER HERE' };
     }
-    if (this.active) return { ok: false, reason: 'ALREADY CARRYING CARGO' };
+    if (!this.hasRoom()) return { ok: false, reason: 'CARGO FULL' };
     // Its clock goes on from when it was first taken, not from now, and its job
     // is the one it was accepted with.
     // It was lost once: the next wreck loses it (World wreckShip, SX, 2026-10-17: «один раз ты можешь его подобрать, на второй раз теряешь»).
     const { acceptedAt: kept, job } = this.stranded.get(contractId);
     this.stranded.delete(contractId);
-    this.active = { id: contractId, acceptedAt: Number.isFinite(kept) ? kept : atTime, job, lostOnce: true };
+    this.carried.push({ id: contractId, acceptedAt: Number.isFinite(kept) ? kept : atTime, job, lostOnce: true });
+    if (!this.carriedRecord(this.lead)) this.lead = contractId;
     return { ok: true, alreadySettled: false, contract: job };
   }
 
@@ -571,7 +613,7 @@ export class Progress {
     return {
       credits: this.credits,
       clock: this.clock,
-      active: this.active,
+      carried: this.carried.map((r) => ({ ...r })),
       completed: [...this.completed],
       stranded: [...this.stranded].map(([id, s]) => ({ id, ...s })),
       heard: [...this.heard].map(([id, r]) => ({ id, ...r })),
@@ -626,13 +668,17 @@ function readRest(l, raw) {
   // Only ids that still exist in the catalogue survive a load, so deleting a
   // contract from the game cannot resurrect it from an old save.
   l.completed = new Set((Array.isArray(raw.completed) ? raw.completed : []).filter((id) => isContractId(id)));
-  const active = raw.active && isContractId(raw.active.id) ? raw.active : null;
-  // The job it was accepted with, or, from a save before jobs were kept, the job
-  // its id resolved to in that build (legacyJob). A cargo that resolves to neither
-  // is dropped rather than carried somewhere it was never bound.
-  const activeJob = active && (readJob(active.job, active.id) || legacyJob(active.id));
-  l.active = active && activeJob && !l.completed.has(active.id)
-    ? { id: active.id, acceptedAt: onClock(Number.isFinite(raw.clock) ? active.acceptedAt : NaN), job: activeJob, ...(active.lostOnce === true ? { lostOnce: true } : null) } : null;
+  // The snake (save v28; before it one cargo, `active`, which src/storage.js's step makes a snake of one): each with the job it was
+  // accepted with, or, from a save before jobs were kept, the job its id resolved to in that build (legacyJob). A cargo that resolves
+  // to neither is dropped rather than carried somewhere it was never bound; so is one delivered, one twice, and any past the snake's room.
+  const carried = Array.isArray(raw.carried) ? raw.carried : raw.active ? [raw.active] : [];
+  for (const r of carried) {
+    if (!r || !isContractId(r.id) || l.completed.has(r.id) || l.carriedRecord(r.id) || !l.hasRoom()) continue;
+    const job = readJob(r.job, r.id) || legacyJob(r.id);
+    if (!job) continue;
+    l.carried.push({ id: r.id, acceptedAt: onClock(Number.isFinite(raw.clock) ? r.acceptedAt : NaN), job, ...(r.lostOnce === true ? { lostOnce: true } : null) });
+  }
+  l.lead = l.carried[0]?.id ?? null;
   // Same rule for M4 records: only ids the catalogue still knows survive. (`claimed`, the authored
   // coins taken, is no longer read: the coins were cut on 2026-10-01.)
   // Signals heard, with what each taught. Unknown signals and words are
@@ -732,7 +778,7 @@ function readRest(l, raw) {
   // from the load on.
   for (const s of Array.isArray(raw.stranded) ? raw.stranded : []) {
     const record = readStranded(s);
-    if (!record || l.completed.has(s.id) || l.active?.id === s.id || l.stranded.has(s.id)) continue;
+    if (!record || l.completed.has(s.id) || l.carriedRecord(s.id) || l.stranded.has(s.id)) continue;
     l.stranded.set(s.id, { ...record, acceptedAt: onClock(Number.isFinite(raw.clock) ? s.acceptedAt : NaN),
       lostAt: Number.isFinite(s.lostAt) ? onClock(s.lostAt) : l.clock });
   }

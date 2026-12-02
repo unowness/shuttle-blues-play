@@ -13,7 +13,7 @@ import { offerSpecial } from '../../src/specials.js';
 import { SPECIAL_IDS } from '../../src/specialShips.js';
 import { createScaleState } from '../../src/visualScale.js';
 import { applyStyle, labStyle, cleanSettings, PALETTES } from './style.js';
-import { visitScene, visitPirates, visitDroid, visitBoss, visitBossQuest, visitChorus, SCENES } from './scenes.js';
+import { visitScene, visitPirates, visitDroid, visitBoss, visitBossQuest, SCENES } from './scenes.js';
 import { noteVisit } from './map-screen.js';
 import { COCKPIT_FX } from './cockpit-fx.js';
 import { createLabKeys, respawnNow } from './lab-keys.js';
@@ -55,12 +55,6 @@ export function applyReviewLinks(game) {
     Object.assign(game.shipScale, createScaleState());
     visitBossQuest(world, renderer);
   }
-  // `?chorus=call|carry|roll|done`: COMMONS's chain (src/chorus.js), COMMONS restored on the lab's save, the ship east of it.
-  const wantedChorus = GAME ? null : launch.get('chorus');
-  if (['call', 'carry', 'roll', 'done'].includes(wantedChorus)) {
-    Object.assign(game.shipScale, createScaleState());
-    visitChorus(world, renderer, wantedChorus);
-  }
   // `?droid=fuel` or `?droid=repair`: a service droid beside the ship, on open ground.
   const wantedDroid = GAME ? null : launch.get('droid');
   if (wantedDroid === 'fuel' || wantedDroid === 'repair') {
@@ -94,7 +88,7 @@ export function applyReviewLinks(game) {
     if (SPECIAL_IDS.includes(id)) {
       world.autoEncounters = true; world.pirateReadyAt = Infinity;
       world.pilot.notes.delete(id);
-      if (world.ledger.active) { world.ledger.returnActive(); world.cargo = null; }       // a ship will not be boarded with a cargo aboard
+      while (world.ledger.active) world.ledger.returnActive(); world.cargo = null;       // a ship will not be boarded with a cargo aboard
       // Some ships have no quest from some sectors (SERENITY needs a station two sectors off, the X-WING a place away up and to
       // the right): the review scenes of the other sectors are tried in turn.
       let met = offerSpecial(world, { id, near: true });
@@ -113,7 +107,7 @@ export function applyReviewLinks(game) {
     // drawSuitcase); from a scene with a planet, e.g. `?scene=planet&quest=suitcase`.
     const suitcase = launch.get('quest') === 'suitcase', kind = suitcase ? 'planet' : launch.get('quest') || null;
     // (the freight hint is for a pilot with an empty wallet and no cargo, src/freight.js: `?quest=freight` empties the one and returns the other)
-    if (kind === 'freight') { world.ledger.credits = 0; if (world.ledger.active) { world.ledger.returnActive(); world.cargo = null; } }
+    if (kind === 'freight') { world.ledger.credits = 0; while (world.ledger.active) world.ledger.returnActive(); world.cargo = null; }
     else world.ledger.credits = Math.max(world.ledger.credits, 400);
     if (kind === 'pester' || kind === 'planet') { world.autoEncounters = true; world.pirateReadyAt = Infinity; }
     offerSideQuest(world, kind, { here: true });

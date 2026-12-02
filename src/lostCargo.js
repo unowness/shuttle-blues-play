@@ -5,8 +5,8 @@
 import { CONFIG } from './config.js';
 import { clamp, wrapTo, hashId } from './util.js';
 import { WRAP } from './topology.js';
-import { contractById } from './contracts.js';
-import { makeTow } from './tow.js';
+import { contractById, cargoOf } from './contracts.js';
+import { makeTow, towBody, cargoBody } from './tow.js';
 import { openStrangersIn } from './strangers.js';
 
 // Cargo lost here on an earlier flight, where it came to rest. Built from
@@ -151,15 +151,14 @@ export function clearOfStrangers(world, at) {
   return p;
 }
 
-// Doc 06 menu: take the delivery on again, or watch how it was lost.
+// Doc 06 menu: take the delivery on again, or watch how it was lost. Taken while the snake has room (2026-12-02), hitched at its tail.
 export function lostCargoActions(world, c) {
   if (c.stranger) return strangerCargoActions(world, c);
-  const active = world.ledger.active;
-  const carrying = world.ledger.activeJob();
+  const full = !world.ledger.hasRoom();
   const actions = [{
     label: 'RECOVER CARGO', cargo: true,
-    disabled: !!active,
-    note: active ? `CARRYING ${carrying ? carrying.label : 'CARGO'}` : null,
+    disabled: full,
+    note: full ? 'CARGO FULL' : null,
     run: () => recoverCargo(world, c),
   }];
   if (world.ledger.stranded.get(c.contractId)?.trace) {
@@ -174,9 +173,10 @@ export function recoverCargo(world, c) {
   world.lostCargo = world.lostCargo.filter((o) => o.id !== c.id);
   world.selectedId = null;
   if (!res.alreadySettled) world.pilot.recovered += 1;
-  // The container starts where it lay, on a tether let out to it, and is reeled in
+  // The container starts where it lay, on a tether let out to it from the snake's tail, and is reeled in
   // (src/tow.js): it is seen to be picked up rather than to appear behind the ship.
-  world.cargo = makeTow(world, c.x, c.y);
+  hitchFrom(world, c.contractId, c.x, c.y);
+  world.pickLead();
   world.emit('cargoRecovered', {
     contractId: c.contractId, label: res.contract ? res.contract.label : c.contractId,
     destination: world.stationLabelOf(res.contract?.to),
@@ -217,12 +217,11 @@ function viewTrace(world, c) {
 // terms as the pilot's own. Taking it is accepting its contract where it lies,
 // so the delivery clock starts now, not when the ship that lost it set out.
 function strangerCargoActions(world, c) {
-  const active = world.ledger.active;
-  const carrying = world.ledger.activeJob();
+  const full = !world.ledger.hasRoom();
   return [{
     label: 'RECOVER CARGO', cargo: true,
-    disabled: !!active,
-    note: active ? `CARRYING ${carrying ? carrying.label : 'CARGO'}` : null,
+    disabled: full,
+    note: full ? 'CARGO FULL' : null,
     run: () => takeStrangerCargo(world, c),
   }, { label: 'REPLAY FLIGHT', run: () => viewStrangerTrace(world, c) }];
 }
@@ -236,7 +235,15 @@ export function takeStrangerCargo(world, c) {
   world.lostCargo = world.lostCargo.filter((o) => o.id !== c.id);
   world.selectedId = null;
   // Towed from where it lay, as a recovered cargo is.
-  world.cargo = makeTow(world, c.x, c.y);
+  hitchFrom(world, c.contractId, c.x, c.y);
+}
+
+// A container taken on where it lies: at the snake's tail, on a tether let out to it from there (src/tow.js makeTow), to be reeled in.
+function hitchFrom(world, contractId, x, y) {
+  const front = world.cargos.at(-1) ?? null;
+  const job = world.ledger.job(contractId);
+  const tow = makeTow(world, x, y, cargoOf(job), front, front ? towBody(world, front) : null, cargoBody(job));
+  world.cargos = [...world.cargos.filter((t) => t.id !== contractId), Object.assign(tow, { id: contractId, front: front?.id ?? null })];
 }
 
 // Their ghost: the record of the crash that lost it, named for its author so it

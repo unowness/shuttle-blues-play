@@ -6,7 +6,6 @@
 // and `menu()` to build the rest), `menuFor` builds the menu of one, `candidates` of all. The step chooses on the first and builds one.
 // Pure functions of the world: nothing here keeps state.
 import { CONFIG } from './config.js';
-import { buoyMenu, buoyHere, BUOY_ID, chorusStationAction, chorusTalk } from './chorus.js';
 import { addressOf } from './sectors.js';
 import { contractById, offersAt, parTime, clockText, cargoOf, cargoSize, quoteJob, jobQuote } from './contracts.js';
 import { captionOf, signBox } from './signs.js';
@@ -29,6 +28,7 @@ import { droidFootprint } from './droids.js';
 import { isHome, homeActions } from './home.js';
 import { flagCandidates } from './flags.js';
 import { serviceActions } from './stationService.js';
+import { deliverRows } from './delivery.js';
 import { openingTalk, openingRepairAsked } from './opening.js';
 import { guideQuest } from './guide.js';
 import { stationTalk } from './stationTalk.js';
@@ -45,9 +45,8 @@ function repairAsked(world, id) {
 }
 export const litRepair = (world, id, rows) => (repairAsked(world, id) ? rows.map((a) => (/^(FUND|RESTORE) /.test(a.label) ? { ...a, story: true } : a)) : rows);
 
-// The opening's words at a station (src/opening.js), or what COMMONS's voices have said to the pilot (src/chorus.js), as the candidate's
-// `talk`, or nothing.
-const talkAt = (world, s, actions) => { const talk = openingTalk(world, s) ?? chorusTalk(world, s) ?? stationTalk(world, s, actions); return talk ? { talk } : {}; };
+// The opening's words at a station (src/opening.js), or its people's (src/stationTalk.js), as the candidate's `talk`, or nothing.
+const talkAt = (world, s, actions) => { const talk = openingTalk(world, s) ?? stationTalk(world, s, actions); return talk ? { talk } : {}; };
 
 // A friendly ship of the sector (the fleet's NPC ships, O-08's traffic: World.trafficHere) as a candidate: its name, a friendly ship, and
 // one row, the pilot's greeting (src/greetings.js), within the reach a craft hails the pilot at itself (src/traffic.js HAIL_REACH). It
@@ -137,7 +136,7 @@ function workingMenu(world, s, actions) {
     // the lab draws the station's look, not its model).
     art: s.footprint ?? { model: s.model, scale: s.model.scale },
     actions,
-    // What its people say: in the opening (src/opening.js), CONCOURSE's AI (src/chorus.js), else its own (src/stationTalk.js) while they have
+    // What its people say: in the opening (src/opening.js), else its own (src/stationTalk.js) while they have
     // something to say: the menu is a dialog window then.
     ...talkAt(world, s, actions),
   };
@@ -271,9 +270,6 @@ export function candidatesNear(world) {
   const paints = world.paintCaches.map((c) => near(c.id, c.x, c.y, c.interactRadius, () => paintMenu(world, c)));
   const looks = world.lookCaches.map((c) => near(c.id, c.x, c.y, c.interactRadius, () => lookMenu(world, c)));
   const lost = world.lostCargo.map((c) => near(c.id, c.x, c.y, c.interactRadius, () => lostMenu(world, c)));
-  // A voice's recorder lying in space (src/chorus.js, COMMONS's chain): TAKE THE RECORDER.
-  const buoy = buoyHere(world);
-  const recorder = buoy ? [near(BUOY_ID, buoy.x, buoy.y, CONFIG.quests.chorus.reach, () => buoyMenu(world))] : [];
   const drifter = drifterHere(world);
   const stray = drifter ? [near(drifter.id, drifter.x, drifter.y, CONFIG.stranded.interactRadius, () => drifterMenu(world, drifter))] : [];
   const wreck = wreckHere(world);
@@ -284,7 +280,7 @@ export function candidatesNear(world) {
   const pestered = held ? [near(PESTER_ID, held.x, held.y, CONFIG.stranded.interactRadius, () => pesteredMenu(world, held))] : [];
   const signs = world.signs.inSector(world.sector.id).map((s) => near(s.id, s.x, s.y, CONFIG.sign.interactRadius, () => signMenu(world, s)));
   const droids = world.droids.map((dr) => near(dr.id, dr.x, dr.y, CONFIG.droids.interactRadius, () => droidMenu(world, dr)));
-  return [...special, ...stations, ...caches, ...paints, ...looks, ...lost, ...recorder, ...stray, ...wrecked, ...pestered, ...(asking ? [built(asking)] : []), ...signs,
+  return [...special, ...stations, ...caches, ...paints, ...looks, ...lost, ...stray, ...wrecked, ...pestered, ...(asking ? [built(asking)] : []), ...signs,
     ...flagCandidates(world).map(built), ...droids, ...craftsNear(world)];
 }
 
@@ -310,25 +306,23 @@ export function stationActions(world, station, inside = world.docked === station
   // The pilot's home (src/home.js): no freight, and its own docking; INFO is every station's.
   if (isHome(station)) return [...homeActions(world, station), { label: 'INFO', run: () => world.logStation(station) }];
   const actions = [];
-  const active = world.ledger.activeJob();
+  const L = world.ledger, active = L.activeJob();
   // A planet's suitcase waiting here (src/errands.js).
   const suitcase = pickupAction(world, station);
   if (suitcase) actions.push({ ...suitcase, tone: QUEST_TONE.planet });
-  // A voice's recorder aboard, played back at COMMONS (src/chorus.js).
-  const playBack = chorusStationAction(world, station);
-  if (playBack) actions.push(playBack);
 
-  if (active && active.to === station.id) {
-    // In the cargo's own green, as its plate in the quests (labs/graphics/quest-list.js KINDS.cargo).
-    actions.push({ label: `DELIVER ${active.label}`, tone: CARGO_TONE, run: () => world.deliver(station) });
-  } else if (active) {
-    // Refused here rather than on arrival, and the cargo is never touched.
+  // The snake (2026-12-02): a row for each cargo bound here, in the cargo's own green, as its plate in the quests
+  // (labs/graphics/quest-list.js KINDS.cargo); then the jobs the station sends while the snake has room.
+  const delivering = deliverRows(world, station, { tone: CARGO_TONE });
+  actions.push(...delivering);
+  if (!L.hasRoom() && !delivering.length) {
+    // Full, with nothing for here: refused here rather than on arrival, and the cargo is never touched.
     actions.push({
       label: 'DELIVER CARGO', disabled: true, cargo: true,
-      note: `TO ${world.stationLabelOf(active.to)}`,
+      note: `TO ${world.stationLabelOf(active?.to)}`,
       run: () => {},
     });
-  } else {
+  } else if (L.hasRoom()) {
     // Every authored job the station sends, a row each (SX's M1 on labs/graphics/sketches/last-cargo.html, 2026-10-14: one row hid the
     // second, and his friend finished the game without HONEY JARS, reports/2026-10-14-friend-save.md); a run comes only once they are
     // done (offersAt), one at a time. Undocked only, as MARK below: docked, the berth's rows fill the seven keys

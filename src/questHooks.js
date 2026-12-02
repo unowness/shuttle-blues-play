@@ -18,7 +18,6 @@ import { SPECIAL_ID, SPECIAL_CREW_ID, specialDiscovery, specialCraftAt, specialC
 import { openingStage } from './opening.js';
 import { terraTarget } from './terra.js';
 import { isCrewHail, crewCraftAt } from './clipper.js';
-import { RECORDER_ID, recorderCraftAt } from './chorus.js';
 import { tr } from './lang.js';
 
 // The open quests' places as points of the grid (src/spots.js): what a quest that puts something in the open keeps apart from. A
@@ -127,7 +126,6 @@ export function questCraftAt(world, craftId) {
   if (craftId === SPECIAL_ID) return specialCraftAt(world);
   if (craftId === SPECIAL_CREW_ID) return specialCrewAt(world);
   if (isCrewHail(craftId)) return crewCraftAt(world);
-  if (craftId === RECORDER_ID) return recorderCraftAt(world);
   return undefined;
 }
 

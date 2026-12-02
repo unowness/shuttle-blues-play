@@ -89,7 +89,7 @@ export const strangerByContract = (contractId) => STRANGERS.find((s) => s.contra
 // pilot's broken one waits for it.
 export function openStrangersIn(sectorId, ledger) {
   return STRANGERS.filter((s) => s.sector === sectorId && strangerOpen(s, ledger) &&
-    !ledger.completed.has(s.contract.id) && ledger.active?.id !== s.contract.id && !ledger.stranded.has(s.contract.id));
+    !ledger.completed.has(s.contract.id) && !(ledger.carried ?? [ledger.active]).some((r) => r?.id === s.contract.id) && !ledger.stranded.has(s.contract.id));
 }
 
 // Whether a stranger's cargo can be had now: it lies in an open sector and is bound for a working station in one.

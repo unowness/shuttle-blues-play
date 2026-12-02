@@ -215,6 +215,8 @@ export function restoreWorld(world, data) {
   world.specialLeaving = null;
   world.spawnField(sector);
   world.cargo = null;
+  // The snake's lead, from where the ship is now (src/delivery.js pickLead).
+  world.pickLead();
   world.docked = null;
   world.home = null;
   world.berth = null;

@@ -46,33 +46,49 @@ export function wreckShip(world, cause = 'reset', obstacle = null) {
   // would stay locked. A wreck there sends the cargo back to its station instead.
   // And a cargo lost once and taken back is lost at its second wreck (SX, 2026-10-17: «если ты взрываешься, то ты теряешь груз ... один раз
   // ты можешь его подобрать, на второй раз теряешь»): back at its station, offered there again.
-  let stranded = null, returned = null;
-  const lostAgain = !!world.ledger.active?.lostOnce;
-  if (world.ledger.active && (world.sector.hidden || lostAgain)) {
-    returned = world.ledger.returnActive();
-  } else if (world.ledger.active) {
-    const from = world.cargo || ship;
-    const taken = cause === 'pirate';
-    const at = world.clearOfStrangers(taken ? world.pirateDen(from) : world.restingPoint(from.x, from.y));
-    stranded = world.ledger.strandActive({
+  // The snake (2026-12-02): each cargo on its own, in its order, where its container hung; taken by pirates, the snake laid at their den
+  // as it hung behind the hull, the first container at the den itself.
+  const stranded = [], returned = [];
+  const tows = new Map(world.cargos.map((t) => [t.id, t]));
+  let den = null, first = null;
+  for (const r of [...world.ledger.carried]) {
+    if (world.sector.hidden || r.lostOnce) {
+      const job = world.ledger.returnActive(r.id);
+      if (job) returned.push({ job, lostAgain: !!r.lostOnce });
+      continue;
+    }
+    const from = tows.get(r.id) || ship;
+    let at;
+    if (cause === 'pirate') {
+      if (!den) { den = world.pirateDen(from); first = from; }
+      const d = world.delta(from.x, from.y, first.x, first.y);
+      at = world.clearOfStrangers(world.restingPoint(den.x + d.x, den.y + d.y));
+    } else at = world.clearOfStrangers(world.restingPoint(from.x, from.y));
+    const job = world.ledger.strandActive({
       sectorId: world.sector.id, x: at.x, y: at.y, cause, trace,
       obstacle: cause === 'asteroid' ? sanitizeObstacle(obstacle) : null,
-    });
+    }, r.id);
+    if (job) stranded.push(job);
+  }
+  if (stranded.length) {
     // The newest thing to go back for is the cargo: the bearing leads to it, not to
     // a find a station marked before (a restored station marks it again).
     world.ledger.marked = null;
     world.buildLostCargo(world.sector);
   }
   world.cargo = null;
+  const back = returned[0] ?? null;
   world.recorder.reset();
   world.emit('shipWrecked', {
     sectorId: world.sector.id, cause,
-    strandedContract: stranded ? stranded.label : null,
+    strandedContract: stranded[0]?.label ?? null,
     // The hidden sector's wreck: the cargo is back at its sending station.
-    returnedContract: returned ? returned.label : null,
-    returnedId: returned ? returned.id : null,
-    returnedTo: returned ? world.stationLabelOf(returned.from) : null,
-    lostAgain: !!returned && lostAgain,
+    returnedContract: back ? back.job.label : null,
+    returnedId: back ? back.job.id : null,
+    returnedTo: back ? world.stationLabelOf(back.job.from) : null,
+    lostAgain: !!back?.lostAgain,
+    // Every cargo of the snake sent back, each with whether it was lost a second time.
+    returned: returned.map((b) => ({ id: b.job.id, label: b.job.label, to: world.stationLabelOf(b.job.from), lostAgain: b.lostAgain })),
   });
   // A fifth of the wallet goes with the cargo, at most 250 CR (CONFIG.economy.pirates;
   // it was every coin), after the wreck event so the loss is still shown. Once: a

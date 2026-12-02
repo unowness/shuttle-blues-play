@@ -55,7 +55,8 @@ function asked(a, b) {
   // The ship's own contacts with rocks, pirates, droids, caches, NPCs and its load are shape-aware and damaging (src/contact.js,
   // src/encounters.js, src/tow.js): the pass adds no bumper over them. It holds apart what the ship cannot take, and a quest's ship.
   if (ka === 'ship' || kb === 'ship') { const o = ka === 'ship' ? kb : ka; return o === 'drop' || o === 'cargo' || o === 'actor'; }
-  if (ka === 'tow' || kb === 'tow') { const o = ka === 'tow' ? kb : ka; return o !== 'rock' && o !== 'droid' && o !== 'pirate'; }
+  // Two containers of the snake meet in src/tow.js (meetEachOther, their capsules): no bumper over them either.
+  if (ka === 'tow' || kb === 'tow') { const o = ka === 'tow' ? kb : ka; return o !== 'rock' && o !== 'droid' && o !== 'pirate' && o !== 'tow'; }
   return true;
 }
 
@@ -196,7 +197,7 @@ export function settleGround(world, dt) {
   const ship = world.ship;
   if (ship.alive && !ship.airborne && !world.docked) add(ship, 'ship', ship.radius, G.mass.ship);
   // The load lifts after the hull, on the jump's own timing (src/trick.js cargoLifted), as it is drawn.
-  if (world.cargo && !world.docked && !cargoLifted(world)) add(world.cargo, 'tow', towBody(world).reach, G.mass.cargo);
+  if (!world.docked && !cargoLifted(world)) for (const c of world.cargos) add(c, 'tow', towBody(world, c).reach, G.mass.cargo);
   for (const p of world.lostCargo) {
     // A lost cargo nudged off its rest slows to a stop; nothing pushes it on.
     if (p.vx || p.vy) { const k = Math.exp(-G.actorDrag * dt); p.vx *= k; p.vy *= k; p.x += p.vx * dt; p.y += p.vy * dt; }

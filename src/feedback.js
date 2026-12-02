@@ -15,7 +15,7 @@ export const deliveryTiming = (timing) => DELIVERY_TIMING[timing?.status]?.(timi
 // DOCKED, REFUELED, a pirate DOWN ...: «да, если ты про те что рядом с игроком появляются то да»). What happened is said by what shows it:
 // the wallet, the gauges, the sparks, the quest list's plates, the radio's lamps, and, for a status, the notch's line
 // (labs/graphics/notices.js: the pirates' take, the fuel low and empty). What stays at a thing is what is said there: a craft's hail, a
-// pirate's shout, COMMONS's collage, and the container's marks lit a moment as a cargo is taken (cargoAcknowledged).
+// pirate's shout, and the container's marks lit a moment as a cargo is taken (cargoAcknowledged).
 // Transient presentation consumes committed world events. It never grants
 // rewards, runs actions, writes saves or advances simulation time.
 
@@ -26,8 +26,6 @@ const hailInk = (type) => (type === 'pirateShout' ? CONFIG.hud.caution ?? CONFIG
 export class Feedback {
   constructor() {
     this.items = [];
-    // COMMONS's collage (src/chorus.js chorusLine): the pieces said over the station, newest last (drawChorus).
-    this.chorus = [];
     this.reducedMotion = false;
     // How a friendly ship's words and the pilot's greeting are drawn (`greet` on the hail: labs/graphics/greeting.js, GAMEPLAY's
     // GREETING), the page's: (r, world, item) -> the box it took, or null. Without it they are drawn as every hail is (drawHail).
@@ -37,14 +35,6 @@ export class Feedback {
   handle(event, world) {
     if (event.type === 'sectorEntered' || event.type === 'shipWrecked') {
       this.items.length = 0;
-      if (event.type === 'sectorEntered') this.chorus.length = 0;
-      return false;
-    }
-    // A piece of COMMONS's collage: it rises over the station with the ones before it (SX's V1 HAIL).
-    if (event.type === 'chorusLine') {
-      this.chorus.push({ stationId: event.stationId, sectorId: event.sectorId, who: event.who, at: event.at, line: event.line,
-        own: !!event.own, faint: !!(event.hole || event.noise), age: 0, life: CONFIG.quests.chorus.line.life });
-      if (this.chorus.length > CONFIG.quests.chorus.line.shown * 2) this.chorus.shift();
       return false;
     }
     if (event.alreadySettled) return false;
@@ -107,8 +97,6 @@ export class Feedback {
   step(dt) {
     for (const item of this.items) item.age += Math.max(0, dt);
     this.items = this.items.filter(item => item.age < item.life);
-    for (const piece of this.chorus) piece.age += Math.max(0, dt);
-    if (this.chorus.length && this.chorus[0].age >= this.chorus[0].life) this.chorus = this.chorus.filter((p) => p.age < p.life);
   }
 
   get cargoAcknowledged() {
@@ -127,7 +115,8 @@ export class Feedback {
         if (box) occupied.push(box);
         continue;
       }
-      const anchor = item.type === 'contractAccepted' ? world.cargo || world.ship : item;
+      // A cargo taken: its own container in the snake (the last hitched until it is made), else the hull.
+      const anchor = item.type === 'contractAccepted' ? world.cargos.find((c) => c.id === item.contractId) ?? world.cargos.at(-1) ?? world.ship : item;
       const p = world.project(r, anchor.x, anchor.y);
       if (p.x < r.view.x || p.x > r.view.x + r.view.w || p.y < r.view.y || p.y > r.view.y + r.view.h) continue;
       const t = Math.min(1, item.age / 0.45);
@@ -136,66 +125,8 @@ export class Feedback {
       const box = drawLocalLabel(r, item.label, p, [...occupied, objectBox], CONFIG.hud.accent, 50);
       if (box) occupied.push(box);
     }
-    // (Not while COMMONS's window writes them as a script: `quietChorus`, the page's, labs/graphics/talk-beat.js.)
-    const chorus = this.quietChorus ? null : drawChorus(r, world, this.chorus);
-    if (chorus) occupied.push(chorus);
     return occupied;
   }
-}
-
-// COMMONS's collage over the station (src/chorus.js; SX's V1 HAIL on labs/graphics/sketches/commons-voice.html, 2026-10-15: «hail над
-// станцией»): from the ring's upper shoulder a slash rises as a hail's does, and on it stand the newest `shown` pieces, the newest at the
-// slash and the older above it, fading; each a recording's tag (who) over its line in capitals, a missing recording and the
-// static faint, and the AI's own words lowercase in the station's hue with no tag. Mirrored to the left where the right leaves the view.
-function drawChorus(r, world, pieces) {
-  if (!pieces.length) return null;
-  const station = world.stations.find((s) => s.id === pieces.at(-1).stationId);
-  if (!station || pieces.at(-1).sectorId !== world.sector.id) return null;
-  const shown = pieces.filter((p) => p.age < p.life).slice(-CONFIG.quests.chorus.line.shown);
-  if (!shown.length) return null;
-  const p = world.project(r, station.x, station.y), v = r.view, row = r.cellH, pad = HAIL.pad;
-  // (The station as the camera draws it: its zoom, src/zoom.js.)
-  const z = r.zoom ?? 1, f = station.footprint;
-  const halfW = (f ? (f.model.width * r.cellW * f.scale) / 2 : 120) * z, halfH = (f ? (f.model.height * r.cellH * f.scale) / 2 : 80) * z;
-  // Each piece: its tag (none for the AI's own words, the static or a gap) over its line in capitals (the AI's own lowercase).
-  const blocks = shown.map((piece) => {
-    const text = piece.own || piece.faint ? [piece.line] : hailRows(piece.line.toUpperCase());
-    // (The resident's short name alone, no recording's time: SX's V2, 2026-10-22, src/chorus.js.)
-    const tag = piece.own || piece.faint ? null : piece.who;
-    return { piece, tag, text, h: (text.length + (tag ? 1 : 0)) * row };
-  });
-  const width = Math.max(...blocks.flatMap((b) => [...b.text, b.tag ?? ''].map((t) => t.length))) * r.cellW;
-  const height = blocks.reduce((h, b) => h + b.h, 0) + (blocks.length - 1) * row * 0.8;
-  const rise = HAIL.rise * row * 1.5, run = rise / 2;
-  const dir = p.x + halfW * 0.45 + run + pad + width > v.x + v.w ? -1 : 1;
-  const sx = p.x + dir * halfW * 0.45, sy = p.y - halfH * 0.45, ex = sx + dir * run, ey = sy - rise;
-  // Where the stack would leave the view (the ring near its edge, or off it), it is kept inside, at the edge toward the ring, with no slash.
-  let tx = dir > 0 ? ex + pad : ex - pad - width, bottom = ey;
-  const x0 = v.x + pad, x1 = v.x + v.w - pad - width, y0 = v.y + pad + height, y1 = v.y + v.h - pad;
-  const kept = Math.min(Math.max(tx, x0), Math.max(x0, x1)), held = Math.min(Math.max(bottom, y0), Math.max(y0, y1));
-  const moved = Math.abs(kept - tx) > 0.5 || Math.abs(held - bottom) > 0.5;
-  tx = kept; bottom = held;
-  const newest = shown.at(-1);
-  if (!moved) {
-    const ctx = r.ctx;
-    ctx.save();
-    ctx.globalAlpha = Math.min(1, newest.age / HAIL.fade);
-    ctx.strokeStyle = CONFIG.hud.color; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(Math.round(sx) + 0.5, Math.round(sy) + 0.5); ctx.lineTo(Math.round(ex) + 0.5, Math.round(ey) + 0.5); ctx.stroke();
-    ctx.restore();
-  }
-  let y = bottom;
-  for (let k = blocks.length - 1; k >= 0; k--) {
-    const { piece, tag, text } = blocks[k], older = blocks.length - 1 - k;
-    const a = Math.max(0, Math.min(1, piece.age / HAIL.fade, (piece.life - piece.age) / HAIL.fade)) * (1 - older * 0.3);
-    y -= text.length * row;
-    const ink = piece.own ? CONFIG.quests.chorus.art.own : piece.faint ? ROLES.textHint : ROLES.textPrimary;
-    if (a > 0) text.forEach((t, j) => r.text(t, tx, y + j * row, ink, a));
-    if (tag) { y -= row; if (a > 0) r.text(tag, tx, y, ROLES.textSecondary, a); }
-    y -= row * 0.8;
-  }
-  const top = bottom - height;
-  return { x: tx - pad, y: top - pad, w: width + 2 * pad, h: height + 2 * pad };
 }
 
 // A craft's hail (SX, 2026-10-01: «как говорят при встрече ... делал слэш снизу и надпись какую-то сверху с небольшим

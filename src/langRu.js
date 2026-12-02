@@ -236,8 +236,6 @@ const FEEDBACK = {
   'MARKED': 'ОТМЕЧЕНО',
   'SUITCASE ABOARD': 'ЧЕМОДАН НА БОРТУ',
   'SUITCASE LOST': 'ЧЕМОДАН ПОТЕРЯН',
-  'RECORDER ABOARD': 'РЕГИСТРАТОР НА БОРТУ',
-  'RECORDER': 'РЕГИСТРАТОР',
   // the pirates' shouts (src/piratesConfig.js personas.shouts)
   'MINE.': 'МОЁ.',
   'PAY UP.': 'ПЛАТИ.',
@@ -390,6 +388,8 @@ const NOTICES = {
   'NOW IN {}': 'ТЕПЕРЬ В {}',
   'CARGO ACCEPTED': 'ГРУЗ ПРИНЯТ',
   'ALREADY DELIVERED': 'УЖЕ ДОСТАВЛЕНО',
+  // The snake full (src/contracts.js Progress.accept, CONFIG.cargo.chain.max; 2026-12-02).
+  'CARGO FULL': 'НЕТ МЕСТА',
   'NO EXTRA PAYMENT': 'БЕЗ ДОПЛАТЫ',
   'DELIVERED {}': 'ДОСТАВЛЕНО {}',
   'WITHIN TARGET': 'В СРОК',

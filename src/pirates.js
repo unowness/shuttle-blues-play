@@ -588,7 +588,8 @@ function stepPirate(world, p, dt) {
   // A guard (src/raids.js) wakes, with its squad, once the pilot has been near it a moment (CONFIG.pirates.guard).
   if (p.mode === 'guard') {
     const d = world.delta(ship.x, ship.y, p.x, p.y);
-    p.post.noticed = targetable && Math.hypot(d.x, d.y) < p.post.wake ? (p.post.noticed ?? 0) + dt : 0;
+    // (Not while a reference ship's run holds the pirates off: World.piratesHeldOff, src/specials.js calmRun.)
+    p.post.noticed = targetable && !world.piratesHeldOff() && Math.hypot(d.x, d.y) < p.post.wake ? (p.post.noticed ?? 0) + dt : 0;
     if (p.post.noticed >= CONFIG.pirates.guard.notice) wakePost(world, p);
     // A squad round a ship it is pestering fires at it while it has not noticed the pilot (src/raids.js).
     if (p.mode === 'guard') harass(world, p, dt);

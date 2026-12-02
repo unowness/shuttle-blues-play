@@ -342,7 +342,7 @@ export function enterSector(world, next, dx, dy) {
 
   ship.x += shiftX; ship.y += shiftY;
   world.cam.x += shiftX; world.cam.y += shiftY;
-  if (world.cargo) { world.cargo.x += shiftX; world.cargo.y += shiftY; }
+  for (const c of world.cargos) { c.x += shiftX; c.y += shiftY; }
   for (const a of carried) { a.x += shiftX; a.y += shiftY; }
   for (const b of world.bullets) { b.x += shiftX; b.y += shiftY; }
   for (const p of world.particles.items) { p.x += shiftX; p.y += shiftY; }

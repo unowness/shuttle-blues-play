@@ -104,8 +104,9 @@ function clockOf(world, contract) {
   return { par, elapsed, left: par - elapsed };
 }
 
-function destinationRoute(world) {
-  const contract = world.ledger.activeJob?.() ?? contractById(world.ledger.active?.id);
+// The way to a carried cargo's station: `job`'s, else the led one's (the snake's lead, src/delivery.js pickLead).
+export function destinationRoute(world, job = null) {
+  const contract = job ?? world.ledger.activeJob?.() ?? contractById(world.ledger.active?.id);
   if (!contract) return null;
   const station = stationDefById(contract.to);
   if (!station) return null;

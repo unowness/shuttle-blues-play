@@ -416,8 +416,11 @@ const xwing = {
 // The MYSTERY MACHINE (SX, 2026-10-21: «Ты садишься в тачку. И появляются ... скуби-снеки. И появляется счетчик, сколько ты собрал. И квест
 // надо собрать какое-то определенное количество»; «давай надо собрать 75 минимум из 100»; «Таймер на весь квест»): Scooby snacks laid
 // as trails in the sector where it stands (src/scoobySnacks.js), `need` of them taken before the clock; the count in its title (the plate's
-// and the helmet's notch's), a +1 where each is taken, its crunch (src/audio.js), the smoke out of its pipes while it moves.
+// and the helmet's notch's), a +1 where each is taken, its crunch (src/audio.js), the smoke out of its pipes while it moves. `calm`: no pirate
+// comes for the pilot while it runs (SX, 2026-12-02: «Когда собираешь скуби-снеки, не должны на тебя пираты нападать»; src/specials.js calmRun),
+// and a squad fighting as it begins breaks off and flies away, as at a dock.
 const scooby = {
+  calm: true,
   plan(world, site) {
     const c = C().scooby, trails = layTrails(world, site, world.rng('quest'));
     if (!trails) return null;
@@ -426,6 +429,7 @@ const scooby = {
   },
   start(world, s) {
     s.q = { ends: world.ledger.clock + s.plan.time, snacks: snacksOf(s.plan.trails, W, H), taken: 0, smoke: { puffs: [], due: 0, n: 0, sectorId: null } };
+    if (world.encounter) world.endEncounter('calm', { leave: true });
   },
   step(world, s, dt, end) {
     const c = C().scooby, q = s.q, ship = world.ship;

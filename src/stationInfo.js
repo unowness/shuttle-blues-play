@@ -85,7 +85,7 @@ export const STATION_INFO = Object.freeze({
   // in the same voice; for SX and the copywriter to read).
   'station-commons-j06': {
     lore: 'The residential ring was built for nine thousand people. Most sections are sealed. Its internal network retains announcements and conversations recorded before the station shut down.',
-    rebuilt: "The outer dock is working again. The AI's speech memory is damaged; it replies with stored phrases from former residents. Missing recordings remain on external recorders.",
+    rebuilt: "The outer dock is working again. The AI's speech memory is damaged; it replies with stored phrases from former residents.",
     goods: ['BREAD LOAVES', 'WOOL BLANKETS', 'SCHOOL BOOKS', 'TOYS', 'LAUNDRY', 'JAM'],
   },
   'station-spool-j06': {

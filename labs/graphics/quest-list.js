@@ -396,7 +396,8 @@ export const drawQuestBoard = keptDraw(function drawQuestBoard(r, board, x, y, n
     const over = !!pointer?.inside && pointer.x >= x && pointer.x <= x + g.width && pointer.y >= py && pointer.y <= py + g.height;
     // While a quest is selected, every other plate stands at MARK_FOCUS.dim of its light (SX's M3 PING, 2026-10-08: «должен и в списке
     // квестов выделяться, а остальные чуть затемняться»), its title quiet as before.
-    const quiet = picked != null && plate.id !== picked ? MARK_FOCUS.dim : 1;
+    // A cargo of the snake not led to (src/tasks.js cargoQuests `trailing`) stands as quiet, until the mark comes to it.
+    const quiet = (picked != null && plate.id !== picked) || (picked == null && plate.q.trailing && plate.doneAt == null) ? MARK_FOCUS.dim : 1;
     const box = hoverItem(r, `plate:${plate.id}`, { x, y: py, w: g.width, h: g.height },
       () => withAlpha(r.ctx, quiet, () => drawPlate(r, plate, x, py, g, now, clock, active ? bearingOf(plate.q) : null, reducedMotion,
         lead != null ? plate.id !== lead : markedIds != null && plate.doneAt == null && !active, over && plate.doneAt == null, mirror)),

@@ -393,7 +393,7 @@ function handBack(world, h, station) {
   ship.vx = out.vx; ship.vy = out.vy;
   ship.thrusting = false; ship.retroing = false;
   // The container leaves the berth with the hull, not yanked out of it by the tether.
-  if (world.cargo) { world.cargo.vx = ship.vx; world.cargo.vy = ship.vy; }
+  for (const c of world.cargos) { c.vx = ship.vx; c.vy = ship.vy; }
   world.leavingStation = station.id;
   ship.invuln = Math.max(ship.invuln, 1.2);
   world.emit('undocked', { stationId: station.id });

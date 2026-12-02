@@ -1,7 +1,6 @@
 import { CONFIG } from './config.js';
 import { sectorById, SECTOR_SIZE, stationDefById, planetKey } from './sectors.js';
 import { bossQuestToJSON, readBossQuest } from './bossQuest.js';
-import { chorusToJSON, readChorus } from './chorus.js';
 import { findDef, isAvailable } from './rewards.js';
 import { SIGNALS, WORDS } from './progression.js';
 import { STRANGERS, strangerOpen } from './strangers.js';
@@ -44,7 +43,8 @@ import { pickTypes } from './pirates.js';
 //
 // A save is untrusted input. Each record is read on its own: one that names what the catalogue no longer has (a find, a ruin, a
 // signal, a ship, a place), what lies past a closed border, or is not in the shape, is dropped, and the load goes on without it.
-// The first valid record of a slot is kept (one side quest, one radio step, one ship pestered, one reference ship).
+// The first valid record of a slot is kept (one side quest, one radio step, one ship pestered, one reference ship). A kind this build no
+// longer has is dropped as well: CONCOURSE's chain THE CHORUS (`kind: 'chorus'`), cut on SX's word on 2026-12-02, leaves nothing in the world.
 
 const Q = () => CONFIG.quests;
 const W = SECTOR_SIZE.width, H = SECTOR_SIZE.height;
@@ -72,8 +72,6 @@ export function questsToJSON(world) {
   if (world.special) out.push(writeSpecial(world, world.special));
   const boss = bossQuestToJSON(world);
   if (boss) out.push(boss);
-  const chorus = chorusToJSON(world);
-  if (chorus) out.push(chorus);
   return out;
 }
 
@@ -129,14 +127,12 @@ export function restoreQuests(world, raw) {
   world.pester = null;
   world.special = null;
   world.bossQuest = null;
-  world.chorus = null;
   for (const r of Array.isArray(raw) ? raw : []) {
     try {
       if (r?.kind === 'guide') world.guide ??= readGuide(world, r);
       else if (r?.kind === 'pester') world.pester ??= readPester(world, r);
       else if (r?.kind === 'special') world.special ??= readSpecial(world, r);
       else if (r?.kind === 'boss') world.bossQuest ??= readBossQuest(world, r);
-      else if (r?.kind === 'chorus') world.chorus ??= readChorus(world, r);
       else if (SIDE_KINDS.includes(r?.kind) && !world.sideQuest) world.sideQuest = readSide(world, r);
     } catch {
       // A record that cannot be read is dropped; the pilot's load never fails for a quest.

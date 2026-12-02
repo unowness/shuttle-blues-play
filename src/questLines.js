@@ -216,20 +216,6 @@ export const QUEST_LINES = Object.freeze({
   // The reference ships' quests (src/specialQuests.js; src/specials.js gives the done row its pay).
   // The boss TOLLKEEPER's quest (src/bossQuest.js): story purple, its mark EXPLORE; in its fight its own name; the banners at its waking,
   // after a wreck and when it is beaten.
-  // CONCOURSE's chain THE CHORUS (src/chorus.js): the story's purple; a voice's recorder found, then played back at the station; its banners
-  // (what they say of where the chain stands is src/chorus.js STATUS). A voice is its work there (src/chorus.js LABELS), the plate's title.
-  chorus: Object.freeze({
-    title: line(0, ['voice'], (voice) => voice),
-    seekSub: line(1, ['sector'], (sector) => `${sector} / GET RECORDER`, { act: true }),
-    carrySub: line(1, [], () => 'PLAY THE RECORDING', { act: true }),
-    done: line(0, [], () => 'THE CHORUS IS BACK'),
-    paid: line(1, ['cr'], (cr) => `+${cr} CR / CHORUS`),
-    begun: line(0, ['station'], (station) => `${station} IS CALLING`, { banner: true }),
-    back: line(0, ['voice'], (voice) => `${voice} IS BACK`, { banner: true }),
-    dropped: line(0, [], () => 'RECORDER DROPPED', { banner: true }),
-    droppedSub: line(1, [], () => "BACK WHERE YOU FOUND IT", { banner: true }),
-    roll: line(0, [], () => 'ROLL CALL', { banner: true }),
-  }),
   boss: Object.freeze({
     pointer: line(0, [], () => 'EXPLORE'),
     title: line(0, [], () => 'STRANGE ACTIVITY'),

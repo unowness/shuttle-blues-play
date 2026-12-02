@@ -84,8 +84,8 @@ export const SHOW_EVENTS = Object.freeze({
   holeTransit: () => ['hole', {}],
   fuelLow: () => ['fuel', {}], fuelEmpty: () => ['fuel', {}],
   raidStarted: () => ['raid', {}],
-  ...Object.fromEntries(['delivered', 'guidePaid', 'drifterHelped', 'pesterFreed', 'suitcaseDelivered', 'specialDone', 'raidWon',
-    'chorusVoiceBack', 'chorusDone'].map((type) => [type, (e) => { const I = paid(e); return I && I.amount > 0 ? ['pay', I] : null; }])),
+  ...Object.fromEntries(['delivered', 'guidePaid', 'drifterHelped', 'pesterFreed', 'suitcaseDelivered', 'specialDone', 'raidWon']
+    .map((type) => [type, (e) => { const I = paid(e); return I && I.amount > 0 ? ['pay', I] : null; }])),
 });
 
 // ------------------------------------------------------------------------------------------------ the shows

@@ -12,6 +12,7 @@ import { CLAIM, recordBuild } from './rewardLedger.js';
 import { earnStationGift } from './stationGifts.js';
 import { nextRuinQuestId } from './nextRuin.js';
 import { noteRestored } from './stationTalk.js';
+import { deliverRows } from './delivery.js';
 
 // A ruin's actions (src/ruins.js): put in a part (50, 250, 500 CR, those under what is left), or
 // restore it with all that is left, or read about it. An action the wallet cannot pay is shown
@@ -19,8 +20,7 @@ import { noteRestored } from './stationTalk.js';
 // delivered here all the same: an accepted job never changes its destination.
 export function ruinActions(world, station) {
   const actions = [];
-  const active = world.ledger.activeJob();
-  if (active && active.to === station.id) actions.push({ label: `DELIVER ${active.label}`, run: () => world.deliver(station) });
+  actions.push(...deliverRows(world, station));
   const left = stillToInvest(world.ledger, station);
   // Its guards (src/raids.js) take no money: while they fly here, one greyed RESTORE, the menu's subtitle saying why
   // (candidates) and a press saying what to do (`reason`, the refusal's words).

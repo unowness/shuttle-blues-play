@@ -1,13 +1,11 @@
 import { CONFIG } from '../../src/config.js';
 import { Asteroid } from '../../src/bodies.js';
-import { CONTRACTS } from '../../src/contracts.js';
+import { CONTRACTS, contractById } from '../../src/contracts.js';
 import { sectorById, stationDefById, startRuinOf } from '../../src/sectors.js';
 import { spawnDroid } from '../../src/droids.js';
 import { WORLD_SCALE } from '../../src/worldScale.js';
-import { ruinIdsOf } from '../../src/ruins.js';
+import { ruinIdsOf, reachableStationIds } from '../../src/ruins.js';
 import { stepBossQuest } from '../../src/bossQuest.js';
-import { COMMONS_ID, CHORUS_CLAIM, VOICES } from '../../src/chorus.js';
-import { payCash } from '../../src/rewardLedger.js';
 
 // A place of SX's layout (u of its sector), where it stands in the game's sector (src/worldScale.js): the same spot of the map.
 const L = (u) => u * WORLD_SCALE;
@@ -49,6 +47,9 @@ export const SCENES = {
   // The two sectors east (2026-09-30).
   commons: { label: 'Commons', sector: 'sector-j06', stationId: 'station-commons-j06', fixture: 'A scene jump beside COMMONS, the ring in J-06.' },
   apiary: { label: 'Apiary', sector: 'sector-k06', stationId: 'station-apiary-k06', fixture: 'A scene jump beside APIARY, the hive in K-06.' },
+  // The cargo snake (2026-12-02): beside AXLE (DRY DOCK, J-04), the snake filled with jobs for stations in reach (takeSnake).
+  snake: { label: 'Cargo snake', sector: 'sector-j04', stationId: 'station-drydock-j04', snake: true,
+    fixture: 'A scene jump beside AXLE with a snake of cargos for stations in reach, hitched one behind another; the mark leads to the nearest.' },
 };
 
 // The wallet of a fresh lab pilot, and the floor the pirate buttons top it up to.
@@ -183,12 +184,25 @@ export function visitScene(world, renderer, id) {
   world.spillReadyAt = -Infinity;
   world.recorder.reset();
   world.cargo = null;
+  if (scene.snake) takeSnake(world);
   world.updateCargo(0);
   world.cam = arrivalCamera(renderer, ship, focus, radiusX, radiusY);
   // The normal field stays active, with the usual clear spawn around the ship.
   world.spawnAsteroids(world.sector.asteroids);
   if (scene.oil) stageOil(world);
   return { id, sectorId: world.sector.id, focus: { x: focus.x, y: focus.y }, fixture: scene.fixture };
+}
+
+// The snake scene's cargos (a lab fixture, as seedLab's cargo is): jobs bound for stations the pilot can reach, each for another one,
+// taken one after another while the snake has room: the authored ones first, then runs out of the stations in reach.
+function takeSnake(world) {
+  const L = world.ledger, pool = reachableStationIds(L), bound = new Set(L.carried.map((r) => r.job?.to));
+  const free = (c) => c && !L.completed.has(c.id) && !L.carriedRecord(c.id) && !L.stranded.has(c.id) && !bound.has(c.to);
+  const runs = pool.map((from) => contractById(`run:${from}:${9000 + Math.floor(L.clock)}`, pool));
+  for (const c of [...CONTRACTS.filter((k) => pool.includes(k.from) && pool.includes(k.to)), ...runs]) {
+    if (!L.hasRoom()) break;
+    if (free(c) && world.acceptContract(c)) bound.add(c.to);
+  }
 }
 
 // Two scatters as a broken rock throws them (World.releaseDrop), ahead of the ship: half a fuel unit a drop
@@ -275,30 +289,6 @@ export function visitBossQuest(world, renderer, { distance = 1800 } = {}) {
   world.pirates.length = 0; world.encounter = null;
   void renderer;
   return { boss: true, sectorId: q.sectorId };
-}
-
-// Lab-only: COMMONS's chain on demand (`?chorus=call|carry|roll|done`, src/chorus.js): on the lab's own save COMMONS is restored and the
-// pilot jumped east of it at rest. `call`: the chain not begun, the ship just out of its hearing: flying in hears the call and the first
-// hole, and the first recorder is laid. `carry`: the first recorder aboard, COMMONS's window offers PLAY BACK. `roll`: the last recorder
-// aboard: played back, the roll call and the chain's pay. `done`: the chain done: coming near, the AI greets in its own words.
-export function visitChorus(world, renderer, how) {
-  const L = world.ledger, def = stationDefById(COMMONS_ID);
-  L.restored.add(COMMONS_ID);
-  L.claims = L.claims.filter((c) => c.id !== CHORUS_CLAIM);
-  world.loadSector(sectorById(def.sectorId), { announce: false });
-  const s = world.stations.find((x) => x.id === COMMONS_ID);
-  world.chorus = null;
-  if (how === 'carry' || how === 'roll') {
-    world.chorus = { stage: 'carry', voice: how === 'roll' ? VOICES.length - 1 : 0, buoy: { sectorId: def.sectorId, x: def.x, y: def.y },
-      queue: [], greeted: true, saidAt: null, ownAt: null };
-  } else if (how === 'done') payCash(L, CHORUS_CLAIM, 0);
-  const distance = how === 'call' ? CONFIG.quests.chorus.hear + 500 : 1500;
-  Object.assign(world.ship, { x: s.x + distance, y: s.y, vx: 0, vy: 0, angle: Math.PI, angVel: 0, alive: true });
-  world.cam = { x: world.ship.x, y: world.ship.y };
-  world.hull = world.hullMax; world.hullGrace = 0;
-  world.pirates.length = 0; world.encounter = null;
-  void renderer;
-  return { chorus: how };
 }
 
 // Lab-only: a service droid on demand (`?droid=fuel|repair`). The pilot is jumped to

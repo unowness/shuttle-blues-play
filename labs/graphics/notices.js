@@ -36,7 +36,7 @@
 // категория и куда ее пристроить. Либо в челку, да, либо никуда»): the cargo says nothing at the top, neither in the notch nor under it;
 // it is a plate of the quest list, the last (src/tasks.js cargoQuests), lit green with its pay as it is delivered and red when it went
 // back (`cargoEnds`). The other cards, the progress's and the story's news (a ruin marked or restored, a sector opened, all stations
-// open, the support built, the boss's, THE CHORUS's, a collection complete, every word found), are flips of the notch. Only a find is a
+// open, the support built, the boss's, a collection complete, every word found), are flips of the notch. Only a find is a
 // card still, and stands where it lands (labs/graphics/notice.js paperOf).
 //
 // Every banner presses in under the pointer as every panel does (src/hover.js) and its one detail turns white; the keyboard's focus
@@ -72,7 +72,6 @@ import { QUEST_LINES as QL, stationOnly } from '../../src/questLines.js';
 import { specialById } from '../../src/specialShips.js';
 import { tr } from '../../src/lang.js';
 import { NOTES } from '../../src/opening.js';
-import { STATUS as CHORUS_STATUS } from '../../src/chorus.js';
 import { RADIO as BOSS_RADIO } from '../../src/bossQuest.js';
 import { SUITCASE } from '../../src/errands.js';
 import { PESTER } from '../../src/voices.js';
@@ -329,9 +328,9 @@ export function createNotices(game) {
             if (e.cause === 'pirate') notify('CARGO TAKEN', QL.banner.held(e.strandedContract), { kind: 'danger', cargo: true, mark: CARGO_MARKS.lost, fate: 'gone' });
             else notify('CARGO STRANDED', `${e.strandedContract} AT THE WRECK`, { cargo: true, mark: CARGO_MARKS.lost, fate: 'gone' });
           }
-          // A cargo lost a second time is lost (src/wreck.js), back at its station: its plate goes red, saying so.
-          if (e.lostAgain && e.returnedId) {
-            cargoEnds.set(cargoTaskId(e.returnedId), { outcome: 'late', words: { late: [QL.cargo.gone(), QL.cargo.backTo(stationOnly(e.returnedTo))] } });
+          // A cargo lost a second time is lost (src/wreck.js), back at its station: its plate goes red, saying so; each of the snake's.
+          for (const b of e.returned ?? (e.returnedId ? [{ id: e.returnedId, to: e.returnedTo, lostAgain: e.lostAgain }] : [])) {
+            if (b.lostAgain) cargoEnds.set(cargoTaskId(b.id), { outcome: 'late', words: { late: [QL.cargo.gone(), QL.cargo.backTo(stationOnly(b.to))] } });
           }
           if (e.returnedContract) notify(e.lostAgain ? 'CARGO LOST' : 'CARGO RETURNED', QL.banner.cargo(e.returnedContract, stationOnly(e.returnedTo)),
             { kind: e.lostAgain ? 'danger' : undefined, cargo: true, mark: CARGO_MARKS.lost, fate: 'gone' });
@@ -437,20 +436,6 @@ export function createNotices(game) {
         case 'bossQuestDone':
           notify('RADIO', BOSS_RADIO.done, { kind: 'gain', life: 4.4, fate: 'flip' });
           screens.openFinale?.();
-          break;
-        // COMMONS's chain (src/chorus.js): begun, the first voice to find; a recorder dropped by a wreck, after the wreck's own; a voice
-        // back, how many of the four; the four back, the roll call and its pay. The collage itself is said over the station (src/feedback.js).
-        case 'chorusBegun':
-          notify(QL.chorus.begun(e.label), CHORUS_STATUS.begun, { kind: 'news', life: 4.4, fate: 'flip' });
-          break;
-        case 'chorusDropped':
-          notify(QL.chorus.dropped(), QL.chorus.droppedSub(), { kind: 'news', life: 3.6, fate: 'flip' });
-          break;
-        case 'chorusVoiceBack':
-          notify(QL.chorus.back(e.voice), CHORUS_STATUS.back[e.n - 1] ?? null, { kind: 'gain', life: 3.6, fate: 'flip' });
-          break;
-        case 'chorusDone':
-          if (!e.alreadySettled) notify(QL.chorus.roll(), CHORUS_STATUS.done, { kind: 'gain', life: 4.4, fate: 'flip' });
           break;
         case 'collectionComplete':
           notify(`${e.kind === 'paint' ? 'PAINTS' : 'SOUVENIRS'} ${e.of} OF ${e.of}`, 'COLLECTION COMPLETE', { kind: 'gain', life: 4, fate: 'flip' });

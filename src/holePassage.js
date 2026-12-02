@@ -7,7 +7,7 @@ import { PLANE } from './topology.js';
 import { sectorById, sectorTitle, holeDef } from './sectors.js';
 import { SECRET_HOLE_ID, SECRET_EXIT_ID, moveSecretHole } from './secretHole.js';
 import { sectorOpen } from './frontier.js';
-import { towBehind } from './tow.js';
+import { restackTows } from './tow.js';
 
 // Where each hole leads: the ring (SX, 2026-10-19: «в черных дырах черные дыры все выкидывают в другие сектора ... Придумай
 // распределение кто куда кидает»; his pick, «Да, строй кольцо с новой дырой в K-05»). The grid's holes stand in a ring in the
@@ -86,8 +86,8 @@ export function transitHole(world, hole) {
 
   world.cam.x += ship.x - oldX;
   world.cam.y += ship.y - oldY;
-  // The container comes out behind the hull on its new heading, moving with it.
-  if (world.cargo) world.cargo = towBehind(world);
+  // The snake comes out behind the hull on its new heading, moving with it, container behind container.
+  if (world.cargos.length) restackTows(world);
   if (to.id !== from.id) {
     world.bullets.length = 0;
     world.particles.items.length = 0;

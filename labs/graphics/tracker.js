@@ -181,11 +181,15 @@ export function stepTracker(t, ledger, now, reducedMotion = false, plates = null
   if (!ledger?.invested) return;
   if (t.ledger !== ledger) { t.ledger = ledger; t.rows.length = 0; t.by.clear(); }
   t.frame += 1;
+  const wasEmpty = t.rows.length === 0;
   ledger.invested.forEach(t.visit);
   if (plates) for (let i = 0; i < plates.length; i++) {
     const p = plates[i], id = p.doneAt == null ? p.q?.target?.stationId : null;
     if (id != null && !ledger.invested.has(id)) visit(t, 0, id, true);
   }
+  // The tracker appearing (no row, then a row: the first ruin begun or led to, or the game loaded with one) comes open, whatever was kept
+  // (SX, 2026-12-02: «Когда открывается виджет руин, он открытый сначала должен быть»); B hides it again until it next appears.
+  if (wasEmpty && t.rows.length && t.hidden) { t.hidden = false; writeTracker(false, t.store); t.turn = t.turnFrom = 0; t.turnAt = -Infinity; }
   const rows = t.rows, gone = TRACKER.hold + (reducedMotion ? 0 : TRACKER.out);
   for (let i = rows.length - 1; i >= 0; i--) {
     const row = rows[i];

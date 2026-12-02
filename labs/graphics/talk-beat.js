@@ -4,7 +4,7 @@
 // compositions on labs/graphics/sketches/quest-beat.html (2026-10-15: «D4A B C все нравятся, давай их сохраним пока что сделаем D4C») D4C SPEAKER.
 //
 // A menu with words (`target.talk`: src/opening.js openingTalk at A and B, a quest ship's plea and thanks, src/menus.js; a planet's errand,
-// src/errands.js; COMMONS's voices, src/chorus.js; CLIPPER's crew, src/clipper.js) is begun by the pilot (SX, 2026-10-22: «когда ты
+// src/errands.js; CLIPPER's crew, src/clipper.js) is begun by the pilot (SX, 2026-10-22: «когда ты
 // подлетаешь к кораблю, ты должен диалог сам инициировать», and of where, I1 «Везде»; until then it stood by itself once the ship stood by
 // its object): its object's window (labs/graphics/context.js) offers [1] TALK before its own rows (`plate`), and once TALK is pressed the
 // whole frame goes under a black veil, the world eases to `pace` of its speed, the ship's controls are let go, and one of the organism's
@@ -28,11 +28,10 @@
 // never saved: a pilot who comes back to it finds it as it was (the planet's ask over the suitcase brought), a reload starts it at what the
 // talk says now.
 //
-// A talk's data (`target.talk`): { name, lines, before?, thread?, place?, live?, quiet? }. `lines` strings are said by the one `name` names, together
+// A talk's data (`target.talk`): { name, lines, before?, thread?, place?, quiet? }. `lines` strings are said by the one `name` names, together
 // as one line (old saves and quest data read as before: "RELAY 12 MECHANIC" is the station's desk, "SCOOTY / MECHANIC" a person and a role,
 // anything else one name), or { who, line, ink, key } a line of its own speaker's; `before` what was said earlier in the same conversation (a plea a
-// hail said), written first where the script does not hold it yet; `place` the head's right where the target is no station; `live` the world not
-// slowed (COMMONS's recordings play on the world's clock); `quiet` its TALK asked only while something in it is unheard (a station's people,
+// hail said), written first where the script does not hold it yet; `place` the head's right where the target is no station; `quiet` its TALK asked only while something in it is unheard (a station's people,
 // src/stationTalk.js).
 //
 // A call (`world.talkCall` { n, menu }: CLIPPER's crew left a screen behind, src/clipper.js) stands by itself, whatever the ship is next to,
@@ -220,12 +219,10 @@ export function createTalkBeat(game) {
   }
   const shown = () => S.level > 0 && !!S.target;
   const standing = () => !!S.key;
-  // The world's pace now, and of `n` world steps the frame's clock gives, how many run (the fraction carried to the next frame). A `live` talk
-  // leaves the world its pace.
-  const slows = () => !S.target?.talk?.live;
-  const pace = () => (slows() ? 1 - (1 - BEAT.pace) * easeOut(S.level) : 1);
+  // The world's pace now, and of `n` world steps the frame's clock gives, how many run (the fraction carried to the next frame).
+  const pace = () => 1 - (1 - BEAT.pace) * easeOut(S.level);
   function steps(n) {
-    if ((!S.level && !S.carry) || !slows()) { S.carry = 0; return n; }
+    if (!S.level && !S.carry) { S.carry = 0; return n; }
     S.carry += n * pace();
     const m = Math.floor(S.carry + 1e-9);
     S.carry -= m;

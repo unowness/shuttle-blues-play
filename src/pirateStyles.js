@@ -253,6 +253,6 @@ export function stepReinforcement(world) {
   if (!r || world.time < r.at) return;
   world.reinforcement = null;
   const ship = world.ship;
-  if (!ship.alive || world.docked || world.boss || world.sector.id !== r.sectorId || world.inSafeZone(ship.x, ship.y)) return;
+  if (!ship.alive || world.docked || world.boss || world.sector.id !== r.sectorId || world.inSafeZone(ship.x, ship.y) || world.piratesHeldOff()) return;
   world.spawnPirates(r.count, { paint: r.paint, style: r.styleId, reinforced: true });
 }

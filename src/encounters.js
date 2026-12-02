@@ -12,7 +12,7 @@ import { rollSquad } from './personas.js';
 import { stepPosts, wakePost, postGone, besieged } from './raids.js';
 import { workingKind } from './ruins.js';
 import { openingCalm } from './opening.js';
-import { noteSpecialPirate } from './specials.js';
+import { noteSpecialPirate, calmRun } from './specials.js';
 import { pirateDebris } from './debris.js';
 import { replaceRoster } from './pirateRoster.js';
 import { attachPirateCombat, finishPirateCombat } from './pirateCombat.js';
@@ -52,6 +52,8 @@ export function stepPirates(world, dt) {
 export function stepEncounters(world, dt) {
   const C = CONFIG.pirates;
   if (!world.autoEncounters || !C.zones.length || world.encounter || world.boss || world.pirates.some((p) => p.mode !== 'guard')) return;
+  // Not while a reference ship's run holds them off (src/specials.js calmRun: the MYSTERY MACHINE's).
+  if (calmRun(world)) return;
   const ship = world.ship;
   if (!ship.alive || world.docked || world.time < world.pirateReadyAt) return;
   world.pirateRollIn -= dt;

@@ -485,6 +485,11 @@ export const CONFIG = {
       // A slack tether pulled taut by ends parting at `speed` u/s or more is heard as well.
       snapCue: { pull: 40, every: 0.35, speed: 160 },
     },
+    // The snake (SX, 2026-12-02: «карго, грузы можно собирать змейкой и развозить по очереди»; src/tow.js): up to `max` cargos, each
+    // hung on a tether of its own from the one before it, the first from the hull. Between two containers the tether rests `link` u
+    // from the one's tail to the next one's pull end (behind the hull it is `trailDistance`, as it always was). Two containers that meet
+    // are held apart and give back `bounce` (the tow's) of their closing speed; neither is hurt. Placeholder numbers, for SX to fly.
+    chain: { max: 3, link: 70 },
     // What a container's blow costs (it never costs the container anything). Against the
     // ship (a braking hull is overtaken by its load): `ship` is the impulse, mass times
     // closing speed, for one point and for two, never more: a large container costs a point

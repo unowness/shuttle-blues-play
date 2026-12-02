@@ -71,7 +71,7 @@ function drawnEdge(station, ux, uy) {
 }
 // Where a ship leaving `station` rises: outside the station as drawn on the side it came from (`from`, the station's frame at the
 // docking), the ship's body and `exitAir` clear of it, nose out; towing a cargo, far enough out that the container hanging behind it is
-// as clear.
+// as clear (the first of the snake: the rest hang out behind it as the hull rises, and are reeled in).
 function exitPose(world, station, from) {
   const a = station.angle || 0, l = Math.hypot(from.x, from.y) || 1, d = turnPoint(from.x / l, from.y / l, a);
   const T = CONFIG.cargo.tow, size = world.cargo ? towSize(world) : null;
@@ -137,7 +137,7 @@ function letGo(world, station, pose) {
   ship.vx = Math.cos(pose.angle) * CONFIG.station.undockPush;
   ship.vy = Math.sin(pose.angle) * CONFIG.station.undockPush;
   // The container leaves the berth with the hull, not yanked out of it by the tether.
-  if (world.cargo) { world.cargo.vx = ship.vx; world.cargo.vy = ship.vy; }
+  for (const c of world.cargos) { c.vx = ship.vx; c.vy = ship.vy; }
   world.leavingStation = station.id;
   ship.invuln = Math.max(ship.invuln, 1.2);
   world.emit('undocked', { stationId: station.id });
