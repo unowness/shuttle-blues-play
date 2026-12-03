@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { islandsHere } from './islands.js';
 
 // A course, never an autopilot (SX's answer 3B on labs/graphics/sketches/economy-decisions.html, 2026-10-04: the cautious novice is
 // helped «by skill, not money ... a course around rocks and pirates as a bearing»). Every bearing the game points along (the
@@ -38,6 +39,8 @@ export function courseObstacles(world) {
   for (const a of world.asteroids ?? []) at(a, a.radius + R);
   for (const p of world.pirates ?? []) if (p.mode !== 'leave') at(p, COURSE.pirate + R, COURSE.gathered);
   for (const p of world.planets ?? []) at(p, p.radius + CONFIG.planet.orbit.height + R);
+  // A cloud island (src/islands.js), its whole reach: its rope throws a hull back.
+  for (const i of islandsHere(world)) at(i, i.reach + R);
   for (const h of world.holes ?? []) at(h, (h.disc ?? h.horizon + COURSE.hole) + R);
   for (const s of world.stations ?? []) if (s.body) at(s, Math.max(s.body.hx, s.body.hy) + R);
   obstacles.length = obstacleCount;

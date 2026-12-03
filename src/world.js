@@ -6,6 +6,7 @@ import { settlePlaces } from './cachePlaces.js';
 import { Asteroid } from './bodies.js';
 import { spawnRocks, stepRocks, cullRocks, keepField, holdOutOfStations } from './field.js';
 import { stepClouds } from './clouds.js';
+import { islandsHere, inIsland, islandPush } from './islands.js';
 import { Starfield } from './starfield.js';
 import { Particles } from './particles.js';
 import { Ship } from './ship.js';
@@ -309,6 +310,9 @@ export class World {
     // smoke's share, the wisps where a hull went in or out, whether the ship was up last step, the wake in the ship's sector and
     // which sector that is, and the wake's own clock (a counter for its jitter, when the hull and the exhaust last puffed).
     this.clouds = null;
+    // The cloud islands (src/islands.js): null (none: a check's world), or the look the page puts on (setIslands). Where they stand
+    // is the seed's, kept by the module.
+    this.islands = null;
     this.cloudCache = new Map();
     this.inCloud = null;
     this.cloudPuffs = [];
@@ -524,6 +528,8 @@ export class World {
   stepFogWake(dt, deepest) { return stepFogWake(this, dt, deepest); }
   nearDeadEdge(x, y, reach) { return nearDeadEdge(this, x, y, reach); }
   boundaryAccel(x, y, vx, vy) { return boundaryAccel(this, x, y, vx, vy); }
+  // The cloud islands' rope on a body (src/islands.js islandPush), for src/field.js, which src/sectors.js imports.
+  islandPush(x, y, vx, vy, acc, pad = 0) { return islandPush(this, x, y, vx, vy, acc, pad); }
   enterSector(next, dx, dy) { return enterSector(this, next, dx, dy); }
 
   // Cargo lost here on an earlier flight, where it came to rest, and other pilots' (src/lostCargo.js): built from the ledger.
@@ -546,6 +552,8 @@ export class World {
     for (const s of this.stations) {
       if (hypot2(topo.dx(x, s.x), topo.dy(y, s.y)) < s.hullRadius + need) return false;
     }
+    // Nor in a cloud island's body (src/islands.js), which throws back what comes in.
+    if (this.islands && inIsland(islandsHere(this), x, y, need)) return false;
     return true;
   }
 

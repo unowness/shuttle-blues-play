@@ -67,13 +67,14 @@ export function tourCameras(world) {
 //   makeWorld(), makePresentation(world), makeRenderer(), drawHud(renderer, world)
 //   renderer (the real one), stationModels()
 // The smoke's shade tiles: '░' in the smoke's ink (the fog past a dead edge) and in the clouds' (CONFIG.cloud, theirs since 2026-12-02),
-// each at every sixteenth up to its strength (a bucket's alpha is in sixteenths; a cloud's dimmed cells lay it fainter), baked on the
-// world's layer where the page has one (src/zoom.js: at the camera's scale, which the page bakes again when the pilot changes it), else
-// on `renderer`. Returns how many.
+// each at every sixteenth up to its strength (a bucket's alpha is in sixteenths; a cloud's dimmed cells lay it fainter), and the cloud
+// islands' at theirs alone (CONFIG.island: an island is never dimmed), baked on the world's layer where the page has one (src/zoom.js: at
+// the camera's scale, which the page bakes again when the pilot changes it), else on `renderer`. Returns how many.
 export function warmSmoke(renderer, config) {
   const layer = renderer.worldLayer ?? renderer, ch = config.sector.boundary.fog.shade.ch;
   const steps = (shade) => Array.from({ length: Math.round(shade * 16) + 1 }, (_, q) => q / 16);
-  return (layer.warmRows?.(ch, config.smoke.ink, steps(config.smoke.shade)) ?? 0) + (layer.warmRows?.(ch, config.cloud.ink, steps(config.cloud.shade)) ?? 0);
+  return (layer.warmRows?.(ch, config.smoke.ink, steps(config.smoke.shade)) ?? 0) + (layer.warmRows?.(ch, config.cloud.ink, steps(config.cloud.shade)) ?? 0)
+    + (layer.warmRows?.(ch, config.island.ink, [config.island.shade]) ?? 0);
 }
 
 export function buildBootPlan(deps, planOptions) {

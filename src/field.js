@@ -96,8 +96,10 @@ export function spawnRocks(world, n, clear = 700, toward = null) {
   }
 }
 
+const ROCK_ACC = { ax: 0, ay: 0 };
 export function stepRocks(world, dt) {
   const edges = (world.topology.mode === PLANE && world.deadEdges) || NO_EDGES, rope = world.constructor.ropeAccel, reach = FIELD.edge.reach;
+  const islands = world.topology.mode === PLANE && !!world.islands;
   for (const a of world.asteroids) {
     if (a.moored) { a.update(dt); continue; }   // turns, never drifts
     const g = world.gravityAt(a.x, a.y);
@@ -109,6 +111,11 @@ export function stepRocks(world, dt) {
       if (depth <= 0) continue;
       if (e.axis === 'x') a.vx += rope(depth, a.vx * e.dir) * e.dir * dt;
       else a.vy += rope(depth, a.vy * e.dir) * e.dir * dt;
+    }
+    // And the cloud islands' (src/islands.js, through the world: src/sectors.js imports this file), on the rock's far side too.
+    if (islands) {
+      ROCK_ACC.ax = 0; ROCK_ACC.ay = 0;
+      if (world.islandPush(a.x, a.y, a.vx, a.vy, ROCK_ACC, a.radius * reach) > 0) { a.vx += ROCK_ACC.ax * dt; a.vy += ROCK_ACC.ay * dt; }
     }
     a.update(dt);
     if (world.topology.mode === WRAP) {

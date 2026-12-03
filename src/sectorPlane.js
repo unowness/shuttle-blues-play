@@ -20,6 +20,7 @@ import { wakePuff, stepWake, enginePower, jetPuff } from './fogCells.js';
 import { shiftVanishing } from './vanish.js';
 import { terraPlanet } from './terra.js';
 import { laySkyCoins } from './skyCoins.js';
+import { islandPush, islandHold, nearIsland, islandsHere } from './islands.js';
 
 // The four sides of the boss's smoke square as dead edges (edgeDepths): an axis and the way out.
 const ARENA_EDGES = Object.freeze([['x', -1], ['x', 1], ['y', -1], ['y', 1]].map(([axis, dir]) => Object.freeze({ axis, dir, arena: true })));
@@ -256,7 +257,7 @@ export function ropeAccel(depth, out) {
 // The rope on the ship. Applied to velocity before the ship integrates, like gravity. A dive deeper than
 // `soundDepth` reports itself once, as the rope throws the ship back ('boundaryBlocked'); leaving the fog ends it.
 export function stepBoundary(world, dt) {
-  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena)) return;
+  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena && !islandsHere(world).length)) return;
   const ship = world.ship, B = CONFIG.sector.boundary;
   let deepest = 0, back = false;
   for (const { edge, depth } of world.edgeDepths(ship.x, ship.y)) {
@@ -267,6 +268,15 @@ export function stepBoundary(world, dt) {
     deepest = Math.max(deepest, depth);
     if (ship[key] * edge.dir < 0) back = true;
   }
+  // The cloud islands' rope (src/islands.js), the same spring stiffer: the way it pulls is the way out of the island.
+  ISLAND_ACC.ax = 0; ISLAND_ACC.ay = 0;
+  const inIsland = islandPush(world, ship.x, ship.y, ship.vx, ship.vy, ISLAND_ACC);
+  if (inIsland > 0) {
+    ship.vx += ISLAND_ACC.ax * dt; ship.vy += ISLAND_ACC.ay * dt;
+    islandHold(ship, inIsland, ISLAND_ACC.ux, ISLAND_ACC.uy);
+    deepest = Math.max(deepest, inIsland);
+    if (ship.vx * ISLAND_ACC.ax + ship.vy * ISLAND_ACC.ay > 0) back = true;
+  }
   world.stepFogWake(dt, deepest);
   const dive = world.ropeDive ?? (world.ropeDive = { deepest: 0, told: false });
   if (deepest <= 0) { dive.deepest = 0; dive.told = false; return; }
@@ -276,6 +286,8 @@ export function stepBoundary(world, dt) {
     world.emit('boundaryBlocked', { sectorId: world.sector.id, label: world.sector.label, depth: Math.round(dive.deepest) });
   }
 }
+
+const ISLAND_ACC = { ax: 0, ay: 0, ux: 0, uy: 0 };
 
 // The fog's puffs (presentation, kept here so it runs on the world's clock; drawDeadEdges draws them, CONFIG
 // sector.boundary.fog `cone` and `jet` say how): the hull's while it is past the line, the exhaust's while it runs near
@@ -298,29 +310,33 @@ export function stepFogWake(world, dt, deepest) {
   }
 }
 
-// Is (x, y) within `reach` u of a dead edge of this sector, on either side of its line?
+// Is (x, y) within `reach` u of a dead edge of this sector, on either side of its line, or of a cloud island's body?
 export function nearDeadEdge(world, x, y, reach) {
   for (const e of world.deadEdges) {
     const p = e.axis === 'x' ? x : y, size = e.axis === 'x' ? world.width : world.height;
     if ((e.dir < 0 ? -p : p - size) > -reach) return true;
   }
   const A = world.bossArena;
-  return !!A && (Math.abs(x - A.x) > A.half - reach || Math.abs(y - A.y) > A.half - reach);
+  if (A && (Math.abs(x - A.x) > A.half - reach || Math.abs(y - A.y) > A.half - reach)) return true;
+  return nearIsland(world, x, y, reach);
 }
 
 // The same rope as an acceleration on any body, for craft that are not the
 // ship (pirates, the towed cargo). It is stepBoundary's arithmetic without
-// the ship or the sound, and checks/pirates.mjs holds the two equal.
+// the ship or the sound, and checks/pirates.mjs holds the two equal; the cloud
+// islands' rope with it (checks/islands.mjs).
 export function boundaryAccel(world, x, y, vx, vy) {
-  let ax = 0, ay = 0;
-  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena)) return { ax, ay };
+  const acc = { ax: 0, ay: 0 };
+  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena && !islandsHere(world).length)) return acc;
   for (const { edge, depth } of world.edgeDepths(x, y)) {
     if (depth <= 0) continue;
     const out = (edge.axis === 'x' ? vx : vy) * edge.dir;
     const a = ropeAccel(depth, out);
-    if (edge.axis === 'x') ax += a * edge.dir; else ay += a * edge.dir;
+    if (edge.axis === 'x') acc.ax += a * edge.dir; else acc.ay += a * edge.dir;
   }
-  return { ax, ay };
+  // And the cloud islands' (src/islands.js), as on the ship.
+  islandPush(world, x, y, vx, vy, acc);
+  return acc;
 }
 
 // Crossing a seam changes coordinates, not the picture. Everything is moved

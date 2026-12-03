@@ -30,6 +30,7 @@ import { drawDroid, drawServiceFx, DROID_INKS, DROID_CAPTION, droidFootprint } f
 import { drawOil } from './oil.js';
 import { fogHash, FOG_EDGE, wakeHoles, stampHoles } from './fogCells.js';
 import { drawClouds } from './cloudDraw.js';
+import { drawIslands } from './islandDraw.js';
 import { lap } from './frameProfile.js';
 import { drawPirateCues, drawPirateFields } from './pirateCombatDraw.js';
 import { drawVanishing } from './vanish.js';
@@ -728,6 +729,8 @@ class WorldDrawing {
     const body = (x, y) => this.projectBody(r, x, y);
     lap('fog');
     this.drawDeadEdges(r);
+    // The cloud islands (src/islandDraw.js), the edge's fog out in the open.
+    drawIslands(this, r);
     lap('seams');
     this.drawSeams(r);
     lap('neighbours');

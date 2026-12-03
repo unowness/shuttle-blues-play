@@ -51,6 +51,7 @@ import { createLean, readLeanSettings } from './depth.js';
 import { createKick } from './ship-kick.js';
 import { readStuntSwitches, createStuntFx } from './stunt-fx.js';
 import { CLOUD_LOOKS } from '../../src/clouds.js';
+import { setIslands, ISLAND_LOOK } from '../../src/islands.js';
 import { readWarnSwitch, createHitWarning } from './hit-warning.js';
 import { createSkillHints } from '../../src/skillHints.js';
 import { createHudPlace, leftColumnEdge, rightColumnEdge } from './hud-place.js';
@@ -241,6 +242,9 @@ export function createGame(env) {
   // The smoke clouds (chat W2, 2026-10-04; src/clouds.js), C3 FILL (the shade alone, no outline; SX, 2026-10-04): the game's since SX's
   // word of 2026-10-06 («почему-то нет облаков в космосе»), in the lab too.
   world.clouds = CLOUD_LOOKS.C3;
+  // The cloud islands (src/islands.js; SX, 2026-12-02: «фиолетовые облака ... как боковой туман и отталкивают»; his I2 BRIGHT, MID of
+  // sheet 763), in the lab too.
+  setIslands(world, ISLAND_LOOK);
   // Service droids likewise (src/droids.js): now and then, by `?droid=` on a review link.
   world.autoDroids = !REVIEW;
   // And, rarely, a named craft out of O-08 (src/traffic.js): by `?visitor=` (a craft's id, or any) on a review link.

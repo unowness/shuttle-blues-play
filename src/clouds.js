@@ -35,6 +35,7 @@ import { LAYOUT_SECTOR } from './worldScale.js';
 import { fogHash, stepWake, wakePuff, enginePower, jetPuff } from './fogCells.js';
 import { contentAreas } from './mapContent.js';
 import { MAP_PLACEMENT, sampleArea } from './mapContentConfig.js';
+import { islandsFor } from './islands.js';
 
 export const CLOUDS = Object.freeze({
   // How many in a sector of the layout's size (more in a wider one, at the same density), and how far apart and from things.
@@ -45,7 +46,7 @@ export const CLOUDS = Object.freeze({
   radius: [150, 290],
   spread: 1.05,
   // Clear of what a pilot flies to or must not be hidden: a station's ring, a planet's orbit, a hole's disc, by this much more.
-  clear: { station: 900, planet: 450, hole: 600, edge: 900 },
+  clear: { station: 900, planet: 450, hole: 600, edge: 900, island: 700 },
   // Its life: each section breathes by `breathe` of its radius over its own period; the whole goes round a loop of `wander` u.
   breathe: 0.06, breathePeriod: [7, 13],
   wander: [90, 220], wanderPeriod: [60, 110],
@@ -79,6 +80,8 @@ function layClouds(world, sector) {
     ...bodies.stations.map((s) => [s.x, s.y, (s.interactRadius ?? 600) + C.clear.station]),
     ...bodies.planets.map((p) => [p.x, p.y, p.radius + CONFIG.planet.orbit.height + C.clear.planet]),
     ...bodies.holes.map((h) => [h.x, h.y, (h.disc ?? 250) + C.clear.hole]),
+    // The cloud islands (src/islands.js): the smoke that throws back keeps apart from the smoke that is flown through.
+    ...(world.islands ? islandsFor(world.seed, sector.id, world.islands.scale ?? 1) : []).map((i) => [i.x, i.y, i.reach + C.clear.island]),
   ];
   const out = [];
   const areas = contentAreas('cloud-field', world.ledger, { sectorId: sector.id });

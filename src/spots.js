@@ -5,6 +5,7 @@ import { CATALOGUE } from './rewards.js';
 import { secretHoleAt } from './secretHole.js';
 import { sectorOpen, openSectorIds } from './frontier.js';
 import { MAP_PLACEMENT, sampleArea } from './mapContentConfig.js';
+import { islandsAt } from './islands.js';
 
 // Where a quest may put something in the open, worked out from the catalogue alone so it can be chosen for a sector the
 // pilot is not in (the pilot out of fuel, QUESTS_V2_HANDOFF.md: a ship in trouble, a ship pestered, a planet's errand).
@@ -43,7 +44,7 @@ export function nearPlaces(sectorId, fx, fy, places, apart = CONFIG.quests.apart
 }
 
 // A clear place in a sector, as fractions of it: inside the middle (`edge` of the sector off each side), `clear` u from
-// its stations (their safe radius, 900 u, counts as theirs), planets (and their cushion), holes, caches and signals. With
+// its stations (their safe radius, 900 u, counts as theirs), planets (and their cushion), holes, caches, signals and cloud islands. With
 // `away` ({ x, y, by } in this sector's units) also `by` u from that point, the pilot's, so what is made does not
 // appear in view; with `avoid` (grid points: the open quests' places, World.questPlaces) CONFIG.quests.apart u from each; with `keepOff`
 // ({ places, by }: grid points) `by` u from each of those.
@@ -59,6 +60,8 @@ export function clearSpot(sectorId, rng, { clear, edge = 0.12, away = null, avoi
     ...[secretHoleAt(sectorId)].filter(Boolean).map((t) => ({ x: t.x * W, y: t.y * H, r: SECRET_HOLE.disc * 2 })),
     ...CATALOGUE.filter((f) => f.sector === sectorId).map((f) => ({ x: f.x * W, y: f.y * H, r: 0 })),
     ...SIGNALS.filter((g) => g.sector === sectorId).map((g) => ({ x: g.x * W, y: g.y * H, r: 0 })),
+    // The cloud islands of the world that has them (src/islands.js islandsAt), their reach as theirs.
+    ...islandsAt(sectorId).map((i) => ({ x: i.x, y: i.y, r: i.reach })),
   ];
   const legal = (p) => {
     if (p.x < edge || p.y < edge || p.x > 1 - edge || p.y > 1 - edge) return false;

@@ -11,6 +11,7 @@ import { openSectorIds, sectorOpen } from './frontier.js';
 import { KEEP_OUT } from './keepOut.js';
 import { contentAreas, insideContentArea } from './mapContent.js';
 import { TERRA } from './terra.js';
+import { islandsAt, inIsland } from './islands.js';
 
 // Where a find is laid when it becomes the pilot's to find (SX, 2026-10-02: «у нас тайники же тоже не сразу открыты они
 // открываются по мере починки секторов но новые тайники не обязательно должны в новом секторе быть, понимаешь я расставил их
@@ -71,6 +72,8 @@ export function issue(sectorId, x, y, ledger, made) {
     ...CATALOGUE.filter((g) => g.sector === sectorId).map((g) => [g.x, g.y, 1000]),
   ];
   for (const [fx, fy, min] of points) if (Math.hypot(x - fx * W, y - fy * H) < min) return 'by something to reach';
+  // Out of a cloud island's rope (src/islands.js), with a pickup's reach round it.
+  if (inIsland(islandsAt(sectorId), x, y, reach + 300)) return 'by a cloud island';
   return null;
 }
 

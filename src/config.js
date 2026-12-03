@@ -53,6 +53,10 @@ export const CONFIG = {
   // `ink` the rocks' shaded half's (labs/graphics/art-tones.js ROCK_INKS.shade), the '░' at `shade` 0.85, 2.3:1 on black through SPAWN
   // SOFT (they wore `smoke` above, 1.3:1). The fog past a dead edge keeps `smoke`.
   cloud: { ink: '#4E667C', shade: 0.85 },
+  // The cloud islands (src/islands.js, src/islandDraw.js; SX, 2026-12-02: «фиолетовые облака. Они выглядят как боковой туман и отталкивают»):
+  // the fog past a dead edge's lilac (`smoke.ink`), its '░' at `shade` and its outline at `edge`, brighter than the edge's: SX's I2 BRIGHT on
+  // sheet 763 (labs/graphics/sketches/space-islands-sheet/), 2.0:1 and 3.1:1 on black through SPAWN SOFT (the edge's 1.3 and 1.4).
+  island: { ink: '#7B7BA9', shade: 0.55, edge: 0.8 },
 
   render: {
     fontSize: 15,          // px; cell width is measured from the font, height is derived
