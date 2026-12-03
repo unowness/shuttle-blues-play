@@ -5,7 +5,7 @@ import { clamp, TAU } from './util.js';
 import { factsOfWorld, roundOf, specialDue, specialPay } from './pacing.js';
 import { SPECIALS, specialById, specialModel, specialSize, drawModel, drawFlown, drawParked, brokenShare } from './specialShips.js';
 import { CRAFT_ART } from './trafficArt.js';
-import { HANDLERS } from './specialQuests.js';
+import { HANDLERS, readPlan } from './specialQuests.js';
 import { QUEST_LINES as QL } from './questLines.js';
 import { radioFitted, openingStage, REST } from './opening.js';
 import { CREW, talkOf, meetOf, clipperPose, readLife } from './clipper.js';
@@ -32,14 +32,16 @@ import { tr } from './lang.js';
 //            with the hull and tank it had, and comes back when the quest ends, however it ends. While it lasts: no docking,
 //            no stations' trade, no caches (a station says only what the quest wants of it, and INFO); a pilot saved
 //            meanwhile is saved at the parked ship. A wreck of the borrowed ship is the quest lost, never a wreck of the
-//            pilot's: no cargo stranded, no coins taken, no wreck on the card. On the way the crew speaks at the quest's
-//            moments (its `road`, each once), over the ship flown.
+//            pilot's: no cargo stranded, no coins taken, no wreck on the card; the ship is put back standing where it was met
+//            `again` s later (`away` meanwhile), its quest the same, to be boarded again (SX, 2026-12-03, of «когда разбиваешься, они
+//            потом не восстанавливаются»: «B: стоит снова»). On the way the crew speaks at the quest's moments (its `road`, each once),
+//            over the ship flown.
 //   led      CLIPPER (src/clipper.js, 2026-10-22) is not boarded but led: LEAD THEM in its window, the pilot in their own ship all the way,
 //            the crew following to TERRA; nothing of the pilot's is parked or given back.
 //   ended    Won: the ship's rewards, all three (src/pilot.js notes, cockpits, paints): a cockpit scheme in its style, a paint,
 //            a note in the garage, and its CR (CONFIG.quests.special.order; SX picked «Вещи и CR»), and the crew's `end` in a window
 //            of its own (a call, labs/graphics/talk-beat.js). Lost: nothing is lost but the chance, which comes again after the rest
-//            of the round; the notice says its `failed`. Either way the pilot is back in its own ship where the quest ended, the
+//            of the round (a wreck's, `again` s later: standAgain); the notice says its `failed`. Either way the pilot is back in its own ship where the quest ended, the
 //            borrowed one flying on and fading.
 //
 // A ship standing is in the save (src/questSave.js); so is one whose quest is being flown: it comes back standing where it was
@@ -193,6 +195,13 @@ export function stepSpecial(world, dt) {
     if (world.special === s && s.boarded) sayNext(world, s, world.ship);
     return;
   }
+  // Away after its wreck (standAgain): back where it was met once its time is up.
+  if (s.stage === 'away') {
+    if (L.clock < s.backAt) return;
+    s.stage = 'seen';
+    world.emit('specialSeen', { id: s.id, label: specialById(s.id).label, sectorId: s.site.sectorId, again: true });
+    return;
+  }
   // Standing, unmet: it speaks to a pilot who comes near, again if the pilot went off and came back, and goes when its time is up.
   if (L.clock >= s.leaveAt) {
     world.special = null;
@@ -319,7 +328,20 @@ export function failSpecial(world, cause) {
   // It is gone, not drifting off: it was the debris.
   finish(world, 'late', cause);
   world.specialLeaving = null;
+  standAgain(world, s);
   return true;
+}
+
+// The ship wrecked under the pilot comes back (SX, 2026-12-03: «B: стоит снова»): `again` s later it stands where it was met, its quest
+// the same (its plan read again, as a save brings a flown ship back), to be met and boarded again, and waits its `stay` as any ship.
+// Meanwhile it is `away`: on no menu, no marker, not drawn, and no other ship comes. A plan that no longer holds leaves the round as it was.
+function standAgain(world, s) {
+  const plan = readPlan(world, s.id, structuredClone(s.plan));
+  if (!plan || world.special) return;
+  const L = world.ledger, C = S();
+  world.specialSerial = (world.specialSerial ?? 0) + 1;
+  world.special = { id: s.id, n: world.specialSerial, questId: `special:${world.specialSerial}`, stage: 'away', site: { ...s.site }, plan, q: null,
+    loadTop: 1, backAt: L.clock + C.again, leaveAt: L.clock + C.again + C.stay, spoke: false, parked: null, boarded: false };
 }
 
 // Whether a reference ship's run holds the pirates off while it is flown: its handler's `calm` (src/specialQuests.js; the MYSTERY MACHINE's,
@@ -459,9 +481,12 @@ export function drawSpecial(world, r, t) {
 
 // The ship the pilot flies, in place of Ship.draw while a borrowed one is: the broken drawing for SERENITY's failing hull.
 // The MYSTERY MACHINE has no drive's flame: it smokes out of its pipes (src/scoobySnacks.js, drawn with its quest).
+// Up in a jump it is drawn as every hull is, through the page's `airDrawn` (labs/graphics/world-art.js: its pose, SX's R3 POSE, lifted,
+// grown and turned by its figure); it was drawn flat until 2026-12-03 (SX: «Они сейчас как будто прыгают, но анимация не меняется»).
 export function drawFlownShip(world, r, sx, sy, t) {
   const s = world.special, share = s.id === 'serenity' ? brokenShare(world.hull / world.hullMax) : 0;
-  drawFlown(r, world.ship, sx, sy, { share, time: t, flame: s.id !== 'scooby' });
+  const paint = (ship, x, y) => drawFlown(r, ship, x, y, { share, time: t, flame: s.id !== 'scooby' });
+  if (world.airDrawn) world.airDrawn(world.ship, sx, sy, paint); else paint(world.ship, sx, sy);
 }
 
 // Whether a borrowed ship is flown now, and which: the cockpit takes its colours (the page).

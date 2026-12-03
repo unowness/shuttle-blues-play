@@ -52,7 +52,9 @@ export function partAlpha(s, i, reducedMotion = false) {
 
 // The hint `s` (src/skillHints.js: the one that stands) beside the ship, in `scheme`'s words. Returns the box it takes, or null.
 const BOX = { x: 0, y: 0, w: 0, h: 0 };
-const P = { r: null, x: 0, y: 0, tokens: null, cell: '', verb: '', join: '' };
+const P = { r: null, x: 0, y: 0, tokens: null, cell: '', verb: '', join: '', ink: W };
+// A part of words alone (src/skillHints.js `note`: HOLD TO STAY UP under the jump's keys) in the hints' quieter ink, flush with the caps.
+const QUIET = ROLES.textHint;
 // A way, its caps (a join's mark between them) or its words, from `x`; returns where its verb starts.
 function paintWay(r, x, tokens, cell, join) {
   if (tokens) {
@@ -60,12 +62,12 @@ function paintWay(r, x, tokens, cell, join) {
       if (i && join) { r.text(join, x + KEYCAP_PAD, P.y, W); x += 2 * r.cellW; }
       x = keycap(r, tokens[i], x + KEYCAP_PAD, P.y, CAP);
     }
-  } else { r.text(cell, x, P.y, W); x += (cell.length + UI.line.cols) * r.cellW; }
+  } else if (cell) { r.text(cell, x, P.y, W); x += (cell.length + UI.line.cols) * r.cellW; }
   return x;
 }
 function paintPart() {
   const r = P.r, x = paintWay(r, P.x, P.tokens, P.cell, P.join);
-  if (P.verb) r.text(P.verb, x, P.y, W);
+  if (P.verb) r.text(P.verb, x, P.y, P.ink);
   P.x = x + P.verb.length * r.cellW;
 }
 const paintUnnoted = () => unnoted(paintPart);
@@ -103,7 +105,7 @@ export function drawSkillHint(r, world, s, { scheme, reducedMotion = false } = {
     const p = line.parts[i];
     P.r = r; P.x = left; P.y = top + row * UI.row; row++;
     // (Its words in the pilot's language, src/lang.js tr; a key's letters as they are.)
-    P.cell = words.cells[i]; P.tokens = keyTokens(P.cell); P.verb = tr(p.verb); P.join = p.join;
+    P.cell = words.cells[i]; P.tokens = P.cell ? keyTokens(P.cell) : null; P.verb = tr(p.verb); P.join = p.join; P.ink = p.quiet ? QUIET : W;
     if (!P.tokens) P.cell = tr(P.cell);
     withAlpha(r.ctx, alpha * partAlpha(s, i, reducedMotion), paintUnnoted);
     BOX.w = Math.max(BOX.w, P.x - left);

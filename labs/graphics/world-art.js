@@ -894,7 +894,7 @@ function shadeAsteroid(r, sx, sy, rock, hidden = null, angle = rock.angle) {
     lit += (tilt * RR.strength + (grainAt(px / RR.grain + gx, py / RR.grain + gy) - 0.5) * 2 * RR.grit) * (0.35 + 0.65 * z);
     if (lit > ROCK_LIT) continue;
     if (hidden && hidden(x, y)) continue;
-    r.glyph(step.ch, sx + x, sy + y, ROCK_INKS.shade, ROCK_INKS.fill);
+    r.glyph(step.ch, sx + x, sy + y, ROCK_INKS.fillInk, ROCK_INKS.fill);
   }
 }
 
@@ -1064,10 +1064,17 @@ export function createWorldPresentation(world, settings) {
         brake: api.shipShade });
       return;
     }
-    // Up in a jump, or squashed by its contact (src/trick.js): lifted, grown, folded by a figure.
-    const look = world.stunts?.trick ? airLook(world, { reducedMotion: api.reducedMotion }) : null;
-    if (look) drawAirShip(this, sx, sy, look, paint); else paint(this, sx, sy);
+    airDrawn(this, sx, sy, paint);
   });
+  // Up in a jump, or squashed by its contact (src/trick.js): lifted, grown, folded by a figure, in the drawing's pose for the air where it
+  // has one (a reference ship's, src/trafficArt.js CRAFT_AIR, SX's R3 POSE: flown in its quest, src/specials.js drawFlownShip, or from the
+  // hangar). `draw(ship, x, y)` is the painter; the pilot's ship and a borrowed one go through here alike.
+  function airDrawn(ship, sx, sy, draw) {
+    const pose = world.air && ship.model?.air ? Object.create(ship, { model: { value: ship.model.air } }) : ship;
+    const look = world.stunts?.trick ? airLook(world, { reducedMotion: api.reducedMotion }) : null;
+    if (look) drawAirShip(pose, sx, sy, look, draw); else draw(pose, sx, sy);
+  }
+  world.airDrawn = airDrawn;
   // The cargo dives and rises with the hull (src/worldDraw.js draws it this faint): unseen while the hull is under the station, and
   // stowed in the station while the ship stands on a pad (src/docking.js cargoStowed).
   world.cargoShade = () => {

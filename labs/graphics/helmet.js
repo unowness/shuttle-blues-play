@@ -212,6 +212,19 @@ export function drawHelmet(r, h = helmetOf(r), sc = null) {
   return { x: h.tl[0], y: 0, w: h.tr[0] - h.tl[0], h: h.depth };
 }
 
+// MODERN's top notch wears the same scale in its floor (labs/graphics/hud-modern.js; SX's K3 NOTCH of sheet 765, 2026-12-03: under MODERN, the
+// default since 2026-10-16, it was drawn nowhere): the floor parted for the cells as drawHelmet parts LEGACY's, by laying the notch's black over
+// its line where they stand (and its wear there), then the cells and the cursor. `h` the notch (helmetOf, NOTCH_MODE's), `sc` stunt-fx.js scaleOf.
+export function drawNotchScale(r, h, sc) {
+  if (!sc || !(sc.p > 0)) return;
+  const ctx = r.ctx, sg = scaleGeom(h), cut = sc.p * (sg.span / 2) + CONSOLE.gap;
+  const a = Math.max(h.left + 1, h.cx - cut), b = Math.min(h.right - 1, h.cx + cut);
+  ctx.save(); ctx.globalAlpha = 1; ctx.fillStyle = ROLES.backing;
+  ctx.fillRect(Math.floor(a), Math.floor(h.y - BAR.outer / 2 - 1), Math.ceil(b - a), BAR.outer + 2);
+  ctx.restore();
+  drawScale(ctx, h, sg, sc);
+}
+
 // ------------------------------------------------------------------------------------------------ the task's line
 
 // The row from a task slot's banner (labs/graphics/notices.js: { mark, ink, markInk?, title, sub?, clock?, clockInk? }), SX's N3 FITTED

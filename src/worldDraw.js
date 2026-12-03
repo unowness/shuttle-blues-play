@@ -34,6 +34,7 @@ import { lap } from './frameProfile.js';
 import { drawPirateCues, drawPirateFields } from './pirateCombatDraw.js';
 import { drawVanishing } from './vanish.js';
 import { tr } from './lang.js';
+import { drawSkyCoins } from './skyCoins.js';
 
 // The ink of a planet's name, worked out once per tint (World.planetLabelInk).
 const labelInks = new Map();
@@ -938,6 +939,8 @@ class WorldDrawing {
 
     lap('sparks');
     this.particles.draw(r, (x, y) => this.project(r, x, y));
+    // The sky coins, up there (src/skyCoins.js): over the field and the sparks, under the hull.
+    drawSkyCoins(this, r, t, sprite('credit'));
 
     lap('ship');
     const s = this.project(r, this.ship.x, this.ship.y);

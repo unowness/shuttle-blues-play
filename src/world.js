@@ -58,6 +58,7 @@ import { refuelAction, refuel, coffeeAction, drinkCoffee, stepCoffee, repairActi
 import { driftLostCargo, easeCaches } from './keepOut.js';
 import { buildLostCargo, restingPoint, clearOfStrangers, lostCargoActions, recoverCargo, returnLostCargo, takeStrangerCargo } from './lostCargo.js';
 import { collectPickups, stepDrops, releaseDrop, spillCoins } from './pickups.js';
+import { takeSkyCoins } from './skyCoins.js';
 import { settleGround } from './groundPlane.js';
 import { dock, undock, leaveStation, onStation, stepDocked } from './docking.js';
 import { damageShip, bumpShip, stepBullets, resolveHits, breakAsteroid, ramAsteroid } from './hits.js';
@@ -257,6 +258,9 @@ export class World {
     // Credits released by broken rocks: in memory only, per sector visit.
     this.drops = [];
     this.dropSerial = 0;
+    // The sky coins of the sector (src/skyCoins.js): an arc now and then, standing high, taken only up in a jump.
+    this.skyCoins = [];
+    this.skyCoinSerial = 0;
     // The secret hole into O-08 (src/secretHole.js): where it stands now ({ sectorId, x, y }, fractions, saved) and its
     // body in that sector's list, and the stream its place is rolled with: the world's own when `rollSecret` (the game's page),
     // else a fixed one, so the hole of a check's or a tool's World is where it always is.
@@ -438,6 +442,9 @@ export class World {
     // CLIPPER drawn as its crew flies it, lent by the page (labs/graphics/clipper-art.js): { draw(r, x, y, angle, o), craft() }; null in a
     // check's world (nothing drawn, no beam: src/clipper.js).
     this.clipperArt = null;
+    // A hull drawn up in a jump, lent by the page (labs/graphics/world-art.js airDrawn: its pose for the air, lifted, grown, turned by its figure):
+    // (ship, x, y, draw) -> nothing; null in a check's world (a borrowed reference ship drawn as it stands: src/specials.js drawFlownShip).
+    this.airDrawn = null;
     // A talk the world calls the pilot to, whatever the ship is next to (src/clipper.js: the crew left a screen behind): { n, menu }, its
     // window standing by itself (labs/graphics/talk-beat.js), or null. Never saved.
     this.talkCall = null;
@@ -719,6 +726,7 @@ export class World {
     this.stepDrops(dt);
     this.driftLostCargo(dt);
     this.collectPickups();
+    takeSkyCoins(this);
     this.updateCargo(dt);
     this.pirateCombatDt = dt;
     this.resolveHits();

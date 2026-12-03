@@ -11,6 +11,7 @@ import { offerSideQuest } from '../../src/quests.js';
 import { pickupAction } from '../../src/errands.js';
 import { offerSpecial } from '../../src/specials.js';
 import { SPECIAL_IDS } from '../../src/specialShips.js';
+import { skyArc } from '../../src/skyCoins.js';
 import { createScaleState } from '../../src/visualScale.js';
 import { applyStyle, labStyle, cleanSettings, PALETTES } from './style.js';
 import { visitScene, visitPirates, visitDroid, visitBoss, visitBossQuest, SCENES } from './scenes.js';
@@ -113,6 +114,12 @@ export function applyReviewLinks(game) {
     offerSideQuest(world, kind, { here: true });
     const errand = suitcase && world.sideQuest?.kind === 'planet' ? world.sideQuest.errand : null;
     if (errand) { errand.stage = 'fetch'; pickupAction(world, { id: errand.station })?.run(); }
+  }
+  // `?skycoins`: an arc of sky coins (src/skyCoins.js; in the game a sector holds one now and then) a little ahead of the ship, along its nose,
+  // to jump through at once; e.g. `?scene=open&skycoins`.
+  if (!GAME && launch.has('skycoins')) {
+    const ship = world.ship, a = ship.angle, ahead = 900;
+    world.skyCoins = skyArc(world, ship.x + Math.cos(a) * ahead, ship.y + Math.sin(a) * ahead, a);
   }
   // `?hull=N` (1-100): the hull at N % of the flown ship's, to see the cockpit's steps of wear (cockpit-fx.js), e.g.
   // `?scene=open&hull=30`.

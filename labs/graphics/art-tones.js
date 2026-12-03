@@ -35,7 +35,11 @@ export const ROCK_EDGE = 0.7;
 // the lit edge reads 3.4:1 on black (3.9 in the gray and blue before), the shaded 2.2 (2.6), the fill 1.7 (3.4: it was louder than
 // the shaded edge, and a rock read as a heavy mass). SX named the rocks only: the garage's stone keeps ROCK_EDGE and the roles'
 // inks, the fog past a dead edge its blue.
-export const ROCK_INKS = Object.freeze({ lit: '#788897', shade: '#4E667C', edge: 0.75, fill: 0.6 });
+// Then the fill lighter (SX, 2026-12-02: «в астероидах тени внутренние посветлее сделать. Незаметны они»; his pick R3 BRIGHT on sheet
+// 762, labs/graphics/sketches/space-clouds-sheet/): the '░' in a slate of its own, `fillInk` (OKLCH 0.66, chroma 0.045, hue 245, the
+// outline's hue a little lighter than its lit half), at `fill` 0.8: 4.0:1 on black through SPAWN SOFT, over the lit edge's 3.2 (it was
+// the shaded half's ink at 0.6, 1.6:1). The outline is as it was.
+export const ROCK_INKS = Object.freeze({ lit: '#788897', shade: '#4E667C', edge: 0.75, fillInk: '#7C96AC', fill: 0.8 });
 
 // The inside of a rock: lit from the upper left like the planets (CONFIG.planet.light), on a ball. From 2026-10-01 its
 // dark side was shaded in the structure blue, '▒' where darkest and '░' in the half-light (SX, of

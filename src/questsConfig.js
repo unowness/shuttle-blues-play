@@ -174,6 +174,8 @@ export const QUESTS = {
     // A leg (`minLeg`, `maxLeg`) is a distance of the map: written in u of SX's layout, grown with the world (src/worldScale.js spread).
     special: {
       first: 720, rest: 120, chance: 1 / 2, pity: 300, checkEvery: 15, stay: 600, apart: 2200, clear: 900, edge: 0.2, reach: 460,
+      // A borrowed ship wrecked stands again where it was met this many s later (src/specials.js standAgain; SX, 2026-12-03: «B: стоит снова»).
+      again: 30,
       // The ruins each waits for are what its quest's geometry needs (chat E1, 2026-10-04; Codex's economy study found the gates
       // the map really makes): EXPRESS three working stations in reach of a planet, so one restored (the start has two); SERENITY
       // a station two sectors off, so three (J-06 opens with the third); until then they were 0 and 1, and the ship that was due

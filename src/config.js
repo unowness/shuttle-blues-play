@@ -48,6 +48,11 @@ export const CONFIG = {
   // контуров»), and since 2026-10-08 is the front's alone («Нарисовать один контур только внешний, в глубине простая заливка ...
   // максимально экономно ... это условность не должна забирать ресурсы»).
   smoke: { ink: '#7B7BA9', shade: 0.28, edge: 0.35 },
+  // The smoke clouds' own since 2026-12-02 (src/cloudDraw.js; SX: «облака ... пусть они будут, во-первых, синие, цвет астероидов типа.
+  // Во-вторых, они тоже должны быть поярче, их вообще не видно»; his pick C2 ROCK+ on sheet 762, labs/graphics/sketches/space-clouds-sheet/):
+  // `ink` the rocks' shaded half's (labs/graphics/art-tones.js ROCK_INKS.shade), the '░' at `shade` 0.85, 2.3:1 on black through SPAWN
+  // SOFT (they wore `smoke` above, 1.3:1). The fog past a dead edge keeps `smoke`.
+  cloud: { ink: '#4E667C', shade: 0.85 },
 
   render: {
     fontSize: 15,          // px; cell width is measured from the font, height is derived
@@ -531,6 +536,14 @@ export const CONFIG = {
     // lies authored any more and nothing read it (the loose coin's drawing is CONFIG.asteroid.drops.coinScale).
     sparkColor: '#ffe7a3',
   },
+
+  // The sky coins (src/skyCoins.js; SX's H1 SHADOW of sheet 767, 2026-12-03: «Давай монетки но редкие»): at each entry into a sector, with
+  // `chance`, one arc of `count` coins worth `value` CR each, laid as a jump at `speed` u/s passes through it (from `from` of the hang to `to`
+  // of the fall, each `below` of the jump's height there, at most `top`, none lower than `low`); taken by a hull up at least the coin's
+  // height less `slack`; the arc `clear` u off every body, `edge` of the sector in from its sides, `tries` places tried; a coin's shadow
+  // `shadow.x`, `shadow.y` u off it for each step of its height, at `shadow.alpha`.
+  skyCoins: { chance: 0.3, count: 7, value: 5, speed: 760, from: 0.1, to: 0.5, below: 0.92, top: 0.92, low: 0.4, slack: 0.2, clear: 700,
+    edge: 0.15, tries: 30, shadow: { x: 34, y: 46, alpha: 0.5 } },
 
   // cache: src/questsConfig.js, the caches' numbers in a file of their own (PLAN D5, 2026-10-09).
   cache: QUESTS.cache,

@@ -381,6 +381,8 @@ export function createNotices(game) {
         // The reference ships' quests (src/specials.js): the plate and the pointer say how it goes; what the page says is that a
         // ship is yours for the run, that it is over, and what it left (saved at once: it is the pilot's for good).
         case 'specialBoarded': notify(e.label, 'SHIP BORROWED / YOUR SHIP PARKED HERE', { kind: 'news', life: 3.2, fate: 'gone' }); break;
+        // A borrowed ship wrecked, back where it was met (src/specials.js standAgain): the quest can be flown again.
+        case 'specialSeen': if (e.again) notify(e.label, 'BACK WHERE YOU MET', { kind: 'news', life: 3.2, fate: 'gone' }); break;
         // What it left is one bundle, one gift card (codex/economy-2026-10-03/CLAUDE_HANDOFF.md: «One display card per achievement
         // bundle»): its paint's picture; its pay is said by its plate in the quest list as it lights (`+300 CR / PAINT, COCKPIT, NOTE`).
         // (CLIPPER's crew was led, not lent: no ship in it, src/specialShips.js `escort`.)

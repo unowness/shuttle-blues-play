@@ -51,7 +51,7 @@ import { drawWallet } from './souvenir-shelf.js';
 import { drawCharm, hungCharm, CHARM, HANG, charmPlace } from './charm.js';
 import { KEY_MARK_HALF, KEYCAP_PAD } from './ui-parts.js';
 import { sidePlaces } from './hud-sides.js';
-import { NOTCH_MODE } from './helmet.js';
+import { NOTCH_MODE, drawNotchScale } from './helmet.js';
 import { noteKey } from './clicks.js';
 import { tr } from '../../src/lang.js';
 
@@ -273,10 +273,10 @@ function breakWalls(ctx, n, level, seed) {
 // meanwhile). Returns what the page keeps of it: the boxes the page lays its groups and windows by, the rim marks' area, the radio's box.
 export function drawModernHud(r, game, args) {
   const { world, tracker, radio, questBoard, charm } = game, fx = game.modernFx, ui = game.interface;
-  const { given, brake, lamp, speed, maxSpeed, input, now, scopeArgs, reducedMotion, level } = args;
+  const { given, brake, lamp, speed, maxSpeed, input, now, scopeArgs, reducedMotion, level, stuntScale = null } = args;
   const ctx = r.ctx, W = r.width, H = r.height, mid = W / 2, cw = r.cellW, m = uiMetrics(r), L = modernLines(r), ink = L.ink, S = MODERN.s, C = MODERN.c;
   const X = MODERN.side;
-  const out = { modern: true, deck: false, column: null, quests: null, radioArea: null, avoid: [], area: null, charm: null, wheelAt: null };
+  const out = { modern: true, deck: false, notch: !!given.deck, column: null, quests: null, radioArea: null, avoid: [], area: null, charm: null, wheelAt: null };
 
   // The notches: the top one round the task's line (helmet.js, its floor and row in NOTCH_MODE), the bottom one round BRAKES.
   const h = game.notices.notch(r);
@@ -297,6 +297,8 @@ export function drawModernHud(r, game, args) {
     tube(ctx, n.points);
     drawWear(ctx, kept.bars, kept.spots, cockpitLevel(), { t: now, light: cockpitLight(now), motion: !reducedMotion, seed: kept.seed, lengths: kept.lengths, paths: kept.paths });
     breakWalls(ctx, n, level, cockpitSeed() + seed * 7);
+    // The jump's or the drift's scale in the top notch's floor (helmet.js drawNotchScale, LEGACY's own; stunt-fx.js scaleOf).
+    if (n === top) drawNotchScale(r, h, stuntScale);
   }
   if (given.deck) drawBrake(r, { y: L.textB, h: UI.row }, brake, lamp);
 

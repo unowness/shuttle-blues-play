@@ -58,6 +58,10 @@ import { drawStarterKeys, starterKeysShown, starterKeysRows } from './starter-ke
 import { hungCharm } from './charm.js';
 import { fitWorldLayer, inWorld } from '../../src/zoom.js';
 
+// Whether the last frame's interface drew the jump's scale (the helmet's notch: LEGACY's deck, MODERN's top notch once the deck is given; never
+// SCOOTY JR.'s handlebar): the trick's hint points up to it (src/skillHints.js, SX's K3 NOTCH).
+const scaleShown = (layout) => !!layout && !layout.scooter && (layout.modern ? !!layout.notch : !!layout.deck);
+
 export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, followPixelRatio, followCursor }) {
   const { world, renderer, input, crt, sound, canvas, feedback, ghost, presentation, notices, screens, pause, router, schemes, keyFocus, questBoard,
     questPlace, radio, charm, tracker, kick, lean, pointer, stuntFx, hitWarning, skillHints, hudSide, menu, clock, framePace, shipScale, persist } = game;
@@ -329,7 +333,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       if (!settled(skillHints, world)) {
         stepSkillHints(skillHints, world, { braking: brakeHands.damp, controls: flown, warning: hitWarning.threat, dt: rawDt,
           still: feedback.reducedMotion, frozen: screens.anyScreen(), scheme: schemes.scheme(), screen: screens.open, display: crt?.mode ?? null,
-          held: heldKeys });
+          held: heldKeys, scale: scaleShown(game.lastHudLayout) });
         if (skillHints.changed) { skillHints.changed = false; persist('taught'); }
         // A hint its deed ended: the skill is answered (T1).
         if (skillHints.learned) { skillHints.learned = null; sound.play('learned'); }
@@ -533,6 +537,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // MODERN: the whole interface under the shake (SX: «при столкновениях весь интерфейс трясется ... как будто бы это ... аугментированный
     // интерфейс в шлеме»), the charm on its mount's reel, what tore off at the hull's last tenth falling (hud-modern.js).
     let modernOut = null;
+    // The scale of a jump or a drift (stunt-fx.js scaleOf): in the helmet's notch, LEGACY's (drawHelmet) or MODERN's (hud-modern.js).
+    const stuntScale = world.stunts ? scaleOf(stuntFx, { reducedMotion: feedback.reducedMotion }) : null;
     // The first flight's keys (labs/graphics/starter-keys.js), drawn after the interface; their rows are what the stations being built hang under.
     const starter = (modern || scooter) && starterKeysShown(world, tracker)
       ? { scheme: schemes.scheme(), can: world.ship.params().can, steering: game.steering?.mode } : null;
@@ -544,7 +550,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
         charmAt: game.lastHudLayout?.modern ? game.lastHudLayout.charmAt : null, charmId: hungId,
         wheelAt: game.lastHudLayout?.modern ? game.lastHudLayout.wheelAt : null, thrust: flown?.thrust ?? 0, retro: flown?.retro ?? 0,
         reducedMotion: feedback.reducedMotion });
-      modernOut = group('modern', renderer, (r) => drawModernHud(r, game, { given, brake: !!brakeHands.damp, lamp: HELM_FX.lamp,
+      modernOut = group('modern', renderer, (r) => drawModernHud(r, game, { given, brake: !!brakeHands.damp, lamp: HELM_FX.lamp, stuntScale,
         speed: Math.hypot(world.ship.vx, world.ship.vy), maxSpeed: world.ship.params().maxSpeed, input: flown, now: pageTime(),
         scopeArgs: { flags: scopeArgs.flags, quests: scopeArgs.quests, task: scopeArgs.task }, reducedMotion: feedback.reducedMotion,
         level: damageLevel(world.ship.alive ? world.hull : 0, world.hullMax), attached: keyFocus.holdsArrows(), focusId: notices.focusedQuestId(),
@@ -568,7 +574,6 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // The top of the helmet (labs/graphics/helmet.js, S8 V1+): the deck's bar across the top with its notch, shaking with the deck, on
     // its own shadow, the scale of a jump or a drift in its floor (stunt-fx.js scaleOf); the task's line in the notch is the banners'
     // (steady, below).
-    const stuntScale = world.stunts ? scaleOf(stuntFx, { reducedMotion: feedback.reducedMotion }) : null;
     if (hudLayout?.deck) group('helmet', renderer, (r) => drawHelmet(r, notices.notch(r), stuntScale));
     // The first flight's keys in the top left corner, until the pilot's first money goes into the ruin (labs/graphics/starter-keys.js);
     // the marks and the windows keep off them.

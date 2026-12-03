@@ -19,6 +19,7 @@ import { fogHash } from './worldDraw.js';
 import { wakePuff, stepWake, enginePower, jetPuff } from './fogCells.js';
 import { shiftVanishing } from './vanish.js';
 import { terraPlanet } from './terra.js';
+import { laySkyCoins } from './skyCoins.js';
 
 // The four sides of the boss's smoke square as dead edges (edgeDepths): an axis and the way out.
 const ARENA_EDGES = Object.freeze([['x', -1], ['x', 1], ['y', -1], ['y', 1]].map(([axis, dir]) => Object.freeze({ axis, dir, arena: true })));
@@ -177,6 +178,7 @@ export function buildFinds(world, sector = world.sector) {
 export function spawnField(world, sector) {
   world.asteroids.length = 0;
   world.spawnAsteroids(sector.asteroids);
+  laySkyCoins(world, sector);
 }
 
 export function rebuildAttractors(world) {
@@ -372,5 +374,6 @@ export function enterSector(world, next, dx, dy) {
   if (world.encounter && !world.pirates.some((p) => p.mode !== 'guard' && p.mode !== 'leave')) world.endEncounter('lost');
   world.asteroids = [...carried];
   world.spawnAsteroids(next.asteroids, CONFIG.sector.spawnClear);
+  laySkyCoins(world, next);
   world.emit('sectorLeft', { from: fromId, to: next.id });
 }

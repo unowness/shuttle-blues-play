@@ -1,5 +1,5 @@
 import { CONFIG } from './config.js';
-import { CRAFT_ART } from './trafficArt.js';
+import { CRAFT_ART, CRAFT_AIR } from './trafficArt.js';
 import { normalizeModel } from './asciiModel.js';
 import { clamp } from './util.js';
 
@@ -156,15 +156,27 @@ export function specialModel(id) {
   const sp = specialById(id);
   if (sp.escort) return ESCORTED;
   const art = CRAFT_ART[sp.craft];
+  const model = normalizeModel({ name: sp.label, cells: cellsOf(art, art.palette), scale: sp.scale }, sp.id);
+  model.baseScale = model.scale;
+  // Its pose while up in a jump (src/trafficArt.js CRAFT_AIR, SX's R3 POSE): the drawing itself in every other way (its scale, which the
+  // page's breathing changes, read through it), its cells the pose's, laid on the same middle (`dx` cells wider each side).
+  const pose = CRAFT_AIR[sp.craft];
+  if (pose) {
+    const dx = pose.dx ?? 0, w = Math.max(...art.glyphs.map((r) => Array.from(r).length)), h = art.glyphs.length;
+    model.air = Object.create(model);
+    model.air.cells = normalizeModel({ name: sp.label, cells: cellsOf(pose, art.palette), scale: sp.scale, anchor: [(w - 1) / 2 + dx, (h - 1) / 2] }, sp.id).cells;
+  }
+  models.set(id, model);
+  return model;
+}
+// A drawing's cells, each glyph in its palette colour (the palette's `b` where the colour row says none).
+function cellsOf(art, palette) {
   const cells = [];
   art.glyphs.forEach((row, j) => Array.from(row).forEach((ch, i) => {
     if (ch === ' ') return;
-    cells.push({ x: i, y: j, ch, color: art.palette[art.colors[j]?.[i]] ?? art.palette.b });
+    cells.push({ x: i, y: j, ch, color: palette[art.colors[j]?.[i]] ?? palette.b });
   }));
-  const model = normalizeModel({ name: sp.label, cells, scale: sp.scale }, sp.id);
-  model.baseScale = model.scale;
-  models.set(id, model);
-  return model;
+  return cells;
 }
 
 // The rows the ship is drawn in at (cols x rows of its drawing), for the menu's marks and the hail's shoulder.

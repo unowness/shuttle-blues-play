@@ -15,13 +15,13 @@ import { fogHash, wakeHoles, stampHoles } from './fogCells.js';
 import { CLOUDS, cloudsOf, placeCloud, partRadius } from './clouds.js';
 import { underShip } from './trick.js';
 
-// The clouds' ink, the smoke's (CONFIG.smoke: SX's K4 HEATHER, a cool lilac; the fog past a dead edge wears it too). They were in the
-// fog's blue, the rocks' blue then. The cloud, its wisps and the view's side smoke all wear it.
-export const CLOUD_INK = CONFIG.smoke.ink;
+// The clouds' ink and strength (CONFIG.cloud: the rocks' blue since SX's C2 of 2026-12-02). They were the smoke's (CONFIG.smoke, SX's
+// K4 HEATHER, a cool lilac, which the fog past a dead edge keeps), and in the fog's blue before that. The cloud and its wisps wear it.
+export const CLOUD_INK = CONFIG.cloud.ink;
 
 // The look's numbers beside the fog's (CONFIG.sector.boundary.fog): how thick a cell is to be smoke (`front`, where the outline ran
-// when there was one), the noise's blocks in cells (the fog's 2 and 6) and its weights. The shade is the smoke's (CONFIG.smoke.shade,
-// SX's V1 FAINT: 0.28; it was 0.34 inside an outline of 0.62, then 0.28 inside one of 0.35), the side smoke's too (it was 0.25).
+// when there was one), the noise's blocks in cells (the fog's 2 and 6) and its weights. The shade is CONFIG.cloud.shade (0.85 since
+// 2026-12-02; it was the smoke's, SX's V1 FAINT 0.28, and before that 0.34 inside an outline of 0.62, then 0.28 inside one of 0.35).
 const LOOK = Object.freeze({ front: 0.06, blocks: [2, 6], noise: [0.26, 0.1], drift: 9 });
 
 let buf = null;
@@ -181,7 +181,7 @@ function drawCloud(world, r, c, ox, oy, V) {
     // The smoke the way through it pushed aside, heaped round it.
     return f + pushed;
   };
-  paint(r, i0, i1, j0, j1, thick, r.cx - gx - world.cam.x, r.cy - gy - world.cam.y, CLOUD_INK, CONFIG.smoke.shade, dimOf);
+  paint(r, i0, i1, j0, j1, thick, r.cx - gx - world.cam.x, r.cy - gy - world.cam.y, CLOUD_INK, CONFIG.cloud.shade, dimOf);
 }
 
 // The clouds of the ship's sector and of those drawn round it, with their wisps and the way through them: under the rocks, the

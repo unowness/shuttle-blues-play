@@ -24,7 +24,9 @@ export const CHARM_NONE = 'none';
 // again and a loaded one does not. The first flight's two, the thrust and the steering, since that evening (SX: «первая подсказка по управлению
 // кораблю должна быть, когда ты появляешься в скутере»). The tutorial's five since 2026-10-16 (SX: «V видео шейдеры», «хоткей для контроля», «m карта,
 // p карточка пилота», «L оставить письмо»): the screen filter, the controls list, the map, the pilot card and the sign, each its key said once.
-export const SKILL_IDS = Object.freeze(['thrust', 'steer', 'brake', 'fire', 'drift', 'jump', 'trick', 'display', 'help', 'map', 'card', 'sign']);
+// `hold` and `green` since 2026-12-03 (SX's K3 NOTCH, sheet 765: the key held keeps the ship up, the figure in the scale's green): a pilot
+// told the rest before them is told these once too.
+export const SKILL_IDS = Object.freeze(['thrust', 'steer', 'brake', 'fire', 'drift', 'jump', 'trick', 'display', 'help', 'map', 'card', 'sign', 'hold', 'green']);
 
 // What the pilot can put on and has not looked at yet (SX, 2026-12-02: «Никак не подсвечиваем, знаешь, когда появляется новая краска, кокпит,
 // лук интерфейса ... Давай, когда там появляется новое, там будет ... зеленая точка ... слева от надписи», «и в то же время зеленая точка должна

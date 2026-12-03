@@ -17,7 +17,7 @@
 // оставить письмо»):
 //
 //   MOVE   the first flight in SCOOTY JR. (KEYS + CLICKS): W under the ship, S over it, A and D left and right   each key pressed once
-//   RIDE   the first flight's words said: SPACE BRAKE  Q E JUMP                                                the brake held, the take-off
+//   RIDE   the first flight's words said: SPACE BRAKE  Q E JUMP  HOLD TO STAY UP                               the brake held, the take-off, held up
 //   VIEW   RIDE said: V SHADERS  ? CONTROLS                                                                    the filter changed, the list opened
 //   ARMS   the pilot's own shuttle boarded: SHIFT FIRE  Q → E TRICK                                           a shot, a figure begun
 //   NAV    the locator and the map fitted: M MAP  P PILOT CARD                                                 the map, the card opened
@@ -37,8 +37,13 @@
 //   BRAKE  a heavy hit ahead is said (IMPACT over the lever, src/hitWarning.js)            the brake held on the ground
 //   FIRE   a pirate within the gun's reach, for a hull that has a gun                       the fire key (a hull that fires)
 //   DRIFT  a turn held HINT.hold s above FLIGHT.drift.start u/s, for a hull that drifts      a drift begun
-//   JUMP   open space at a speed a figure has room at, HINT.hold s, after the first delivery   the take-off
-//   TRICK  in the air, once the first delivery is made, where a figure has room             a figure begun, or the landing
+//   JUMP   open space at a speed a figure has room at, HINT.hold s, after the first delivery   the take-off, held up
+//   TRICK  in the air, once the first delivery is made, where a figure has room and the page draws the jump's scale (the helmet's notch,
+//          LEGACY's or MODERN's, never SCOOTY JR.'s handlebar): the other key and TRICK IN THE GREEN ↑, pointing to it   a figure begun, or the landing
+//
+// The jump explained (SX, 2026-12-02: «Хотелось бы объяснить как-то про прыжки получше»; his K3 NOTCH of sheet 765, 2026-12-03): HOLD TO STAY UP
+// under the jump's key (`hold`: its deed the key still held HINT.held s up), words with no key, quieter than a verb; and the trick's line in the
+// air its own skill (`green`), so a pilot told Q → E TRICK on the ground is shown the green once he is up in it.
 //
 // A hint whose moment is on when every deed of it is already being done is said and gone at once: never shown, still counted. The opening
 // says two of the moments' skills already (src/opening.js: BRAKE TO A STOP and AIM AND FIRE, lines that name no key): while its line for a
@@ -62,7 +67,9 @@ const MOUSE_MODE = 'M';
 // A part of a line: the skill it says (src/pilot.js SKILL_IDS), its way (src/controls.js skillWay's name), its verb (none in the cross: the
 // keys alone), its deed (deedOf's name); `keys` a part said only where the mode has keys for it (the steering's reverse: MOUSE + HOTKEYS has
 // none, the pointer behind brakes and turns the nose), `join` the mark between its two caps (the trick from the ground, Q → E).
-const part = (skill, way, verb, deed = way, more = null) => Object.freeze({ skill, way, verb, deed, keys: false, join: '', ...more });
+const part = (skill, way, verb, deed = way, more = null) => Object.freeze({ skill, way, verb, deed, keys: false, join: '', quiet: false, ...more });
+// A part of words alone (no way: its keys are the part above it's), quieter than a verb (labs/graphics/skill-hint.js).
+const note = (skill, words, deed) => part(skill, 'none', words, deed, { quiet: true });
 const line = (parts, more = null) => Object.freeze({ parts: Object.freeze(parts), cross: false, life: null, ...more });
 export const HINTS = Object.freeze({
   // The four round the ship, in the cross's order (labs/graphics/skill-hint.js CROSS): W under, S over, A left, D right. No seconds: it goes
@@ -71,7 +78,7 @@ export const HINTS = Object.freeze({
     { cross: true, life: Infinity }),
   thrust: line([part('thrust', 'thrust', 'FORWARD')]),
   steer: line([part('steer', 'steer', 'STEER', 'turn'), part('steer', 'back', 'BACK', 'retro', { keys: true })]),
-  ride: line([part('brake', 'brake', 'BRAKE'), part('jump', 'jump', 'JUMP')]),
+  ride: line([part('brake', 'brake', 'BRAKE'), part('jump', 'jump', 'JUMP'), note('hold', 'HOLD TO STAY UP', 'hold')]),
   view: line([part('display', 'display', 'SHADERS'), part('help', 'help', 'CONTROLS')]),
   arms: line([part('fire', 'fire', 'FIRE'), part('trick', 'combo', 'TRICK', 'figure', { join: '→' })]),
   nav: line([part('map', 'map', 'MAP'), part('card', 'card', 'PILOT CARD')]),
@@ -79,15 +86,16 @@ export const HINTS = Object.freeze({
   brake: line([part('brake', 'brake', 'BRAKE')]),
   fire: line([part('fire', 'fire', 'FIRE')]),
   drift: line([part('drift', 'drift', 'DRIFT')]),
-  jump: line([part('jump', 'jump', 'JUMP')]),
-  trick: line([part('trick', 'trick', 'TRICK')]),
+  jump: line([part('jump', 'jump', 'JUMP'), note('hold', 'HOLD TO STAY UP', 'hold')]),
+  trick: line([part('green', 'trick', 'TRICK IN THE GREEN ↑', 'trick')]),
 });
 // `life` s a hint stands unless the deed ends it (SX, 2026-10-09 evening: «подсказки управления должны висеть какое-то время. То есть, типа, секунд
 // 45»; his table's 5 s before); `hold` s a turn is held, or the sky is open, before its moment comes (SX's «удержанный секунду выше 300 u/s»);
 // `fade` s it comes and goes in (none for reduced motion), and a part done dims in; `done` how much of itself a part done shows while the rest
 // of its line stands («затухают, когда узер все кнопки нажал»).
 // `pause` s of calm with no hint standing before a calm line comes, `clear` u no pirate is within for the calm (CALM).
-export const HINT = Object.freeze({ life: 45, hold: 1, fade: 0.25, done: 0.3, pause: 12, clear: 3000 });
+// `held` s up with the jump's key still held (or a shorter hang's most): HOLD TO STAY UP answered.
+export const HINT = Object.freeze({ life: 45, hold: 1, fade: 0.25, done: 0.3, pause: 12, clear: 3000, held: 0.5 });
 // The lines that wait for a calm stretch: the tutorial's after the loaner.
 export const CALM = Object.freeze(['arms', 'nav', 'sign']);
 // Which moment wins when two are on in one frame, and which a standing hint yields to: the jump's figure is on while the ship is up, the heavy
@@ -138,7 +146,7 @@ function sayable(world, p, scheme) {
   switch (p.skill) {
     case 'fire': return canFire(ship);
     case 'drift': return !!driftPreset(world);
-    case 'jump': case 'trick': return !!trickPreset(world);
+    case 'jump': case 'trick': case 'hold': case 'green': return !!trickPreset(world);
     default: return true;
   }
 }
@@ -215,7 +223,7 @@ function momentOf(id, h, world, a) {
     case 'fire': return canFire(ship) && pirateWithin(world, gunReach(ship));
     case 'drift': return h.turning >= HINT.hold;
     case 'jump': return h.open >= HINT.hold;
-    case 'trick': return ship.airborne && delivered(world) && !!world.air && world.air.figs.length === 0 && !!airZones(world)?.trick;
+    case 'trick': return a.scale && ship.airborne && delivered(world) && !!world.air && world.air.figs.length === 0 && !!airZones(world)?.trick;
     default: return false;
   }
 }
@@ -235,6 +243,8 @@ function deedOf(deed, world, a) {
     case 'fire': return !!c?.fire && canFire(ship);
     case 'drift': return !!world.drift;
     case 'jump': return ship.airborne;
+    // Held up: the key kept down HINT.held s, or to the end of a shorter hang (a slow jump's), counted until it was let go; a tap is none.
+    case 'hold': return ship.airborne && !!world.air && (world.air.letGo ?? world.air.t) >= Math.min(HINT.held, world.air.hang * 0.8);
     case 'figure': return (world.air?.figs.length ?? 0) > 0;
     // The trick's moment is a thing of the air: the figure begun, or the contact (the hint has nothing to say on the ground).
     case 'trick': return !ship.airborne || (world.air?.figs.length ?? 0) > 0;
@@ -284,7 +294,7 @@ function firstOn(h, world, a, before = ORDER.length) {
 }
 
 // The frame's hands, kept (a step's own object each frame would be garbage a frame for the whole game).
-const A = { braking: false, controls: null, warning: null, scheme: DEFAULT_SCHEME, screen: null, filtered: false, held: null };
+const A = { braking: false, controls: null, warning: null, scheme: DEFAULT_SCHEME, screen: null, filtered: false, held: null, scale: true };
 const teach = (h, pilot, skill) => { if (pilot.teach(skill)) h.changed = true; };
 // Every skill of the parts shown said (or of those among `bits`: a calm line broken says only what was done).
 function teachParts(h, pilot, s, bits = s.parts) {
@@ -302,13 +312,14 @@ function answer(s, world, a, dt) {
 // `warning` the heavy hit ahead (labs/graphics/hit-warning.js `threat`), or null; `scheme` the controls' mode (labs/graphics/schemes.js); `still`:
 // reduced motion; `frozen`: a pop-up stands over the flight (nothing runs, nothing is drawn, but a screen opened is a deed: the map, the card,
 // the controls list, the sign's composer); `screen` the screens open (labs/graphics/screens.js `open`); `display` the screen filter on now
-// (src/display.js mode: a change is V's deed); `held(action)` a flight key held (the page's keyboard), or null. Returns the hint that stands, or
+// (src/display.js mode: a change is V's deed); `held(action)` a flight key held (the page's keyboard), or null; `scale` whether the page draws
+// the jump's scale (the helmet's notch: the trick's line points to it). Returns the hint that stands, or
 // null: one going out still counts as standing, and is dropped at once if another's moment comes (the jump's, going out, and the trick's coming).
 export function stepSkillHints(h, world, { braking = false, controls = null, warning = null, dt = 0, still = false, frozen = false, scheme = DEFAULT_SCHEME,
-  screen = null, display = null, held = null } = {}) {
+  screen = null, display = null, held = null, scale = true } = {}) {
   const pilot = world.pilot;
   if (!pilot) return h.shown;
-  A.braking = braking; A.controls = controls; A.warning = warning; A.scheme = scheme; A.screen = screen; A.held = held;
+  A.braking = braking; A.controls = controls; A.warning = warning; A.scheme = scheme; A.screen = screen; A.held = held; A.scale = scale;
   A.filtered = display !== null && h.display !== null && display !== h.display;
   if (display !== null) h.display = display;
   let s = h.shown;
@@ -344,8 +355,9 @@ export function stepSkillHints(h, world, { braking = false, controls = null, war
     since: HINTS[id].parts.map(() => 0), cells: HINTS[id].parts.map(() => ''), scheme: '' };
   next.done = answered(id, next.parts, world, A);
   if (next.done === next.parts) { teachParts(h, pilot, next); return s; }
-  // A pilot in the air has jumped: the jump needs no word of its own after the trick's.
-  if (id === 'trick') teach(h, pilot, 'jump');
+  // A pilot in the air has jumped: the jump needs no word of its own after the trick's, nor its HOLD TO STAY UP (said under it on the ground,
+  // and the trick's line is the air's).
+  if (id === 'trick') { teach(h, pilot, 'jump'); teach(h, pilot, 'hold'); }
   return (h.shown = next);
 }
 

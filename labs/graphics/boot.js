@@ -66,13 +66,14 @@ export function tourCameras(world) {
 //   prepareSound() -> iterator of shares done (optional: src/audio.js's by default)
 //   makeWorld(), makePresentation(world), makeRenderer(), drawHud(renderer, world)
 //   renderer (the real one), stationModels()
-// The smoke's shade tiles: '░' in the smoke's ink at each sixteenth up to its strength (a bucket's alpha is in sixteenths; the side smoke and
-// a cloud's dimmed cells lay it fainter), baked on the world's layer where the page has one (src/zoom.js: at the camera's scale, which the
-// page bakes again when the pilot changes it), else on `renderer`.
+// The smoke's shade tiles: '░' in the smoke's ink (the fog past a dead edge) and in the clouds' (CONFIG.cloud, theirs since 2026-12-02),
+// each at every sixteenth up to its strength (a bucket's alpha is in sixteenths; a cloud's dimmed cells lay it fainter), baked on the
+// world's layer where the page has one (src/zoom.js: at the camera's scale, which the page bakes again when the pilot changes it), else
+// on `renderer`. Returns how many.
 export function warmSmoke(renderer, config) {
-  const alphas = [];
-  for (let q = 0; q <= Math.round(config.smoke.shade * 16); q++) alphas.push(q / 16);
-  return (renderer.worldLayer ?? renderer).warmRows?.(config.sector.boundary.fog.shade.ch, config.smoke.ink, alphas);
+  const layer = renderer.worldLayer ?? renderer, ch = config.sector.boundary.fog.shade.ch;
+  const steps = (shade) => Array.from({ length: Math.round(shade * 16) + 1 }, (_, q) => q / 16);
+  return (layer.warmRows?.(ch, config.smoke.ink, steps(config.smoke.shade)) ?? 0) + (layer.warmRows?.(ch, config.cloud.ink, steps(config.cloud.shade)) ?? 0);
 }
 
 export function buildBootPlan(deps, planOptions) {

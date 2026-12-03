@@ -38,7 +38,7 @@ export const EVENTS = Object.freeze({
   shotFired: E('owner kind x y sectorId'),
   outatime: E('x y'),
   // What the ship picks up in space.
-  pickupClaimed: E('pickupId reward credits x y sectorId drop', 'pickup'),
+  pickupClaimed: E('pickupId reward credits x y sectorId drop sky', 'pickup'),
   fuelClaimed: E('pickupId units gained fuel x y sectorId drop', 'fuel'),
   partClaimed: E('pickupId gained hull x y sectorId', 'part'),
   tankFull: E('pickupId x y sectorId'),
@@ -156,7 +156,7 @@ export const EVENTS = Object.freeze({
   suitcaseDelivered: E('planet pay credits x y sectorId', 'quest'),
   suitcaseLost: E('planet x y sectorId'),
   suitcaseAmbush: E('planet sectorId'),
-  specialSeen: E('id label sectorId'),
+  specialSeen: E('id label sectorId again'),
   specialBoarded: E('id label x y sectorId'),
   specialStage: E('id stage x y sectorId left'),
   // A Scooby snack taken on the MYSTERY MACHINE's run (src/specialQuests.js scooby): the count taken, the count it needs.
