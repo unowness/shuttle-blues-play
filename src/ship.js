@@ -40,6 +40,8 @@ export class Ship {
     this.push = 0;
     // Seconds before a black hole can take the ship again after throwing it out.
     this.holeGrace = 0;
+    // The hole throwing the ship out, until it is clear of it (src/holeRim.js stepHoleExit), or null.
+    this.holeOut = null;
     this.turnInput = 0;
     this.braking = false;
     this.flamePhase = 0;

@@ -71,14 +71,20 @@ export class Starfield {
         const x = r.cx + wrapCentered(s.nx * tile - camX * parallax, tile) + lx * depth;
         const y = r.cy + wrapCentered(s.ny * tile - camY * parallax, tile) + ly * depth;
         if (view ? !(x > x0 && x < x1 && y > y0 && y < y1) : onScreen && !onScreen.call(r, x, y)) continue;
-        let hidden = false;
+        let hidden = false, dim = 1;
         for (let q = 0; q < count; q++) {
           const o = occluders[q];
-          if (o.w !== undefined ? (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h)
-            : ((x - o.x) ** 2 + (y - o.y) ** 2 < o.r * o.r)) { hidden = true; break; }
+          if (o.w !== undefined) { if (x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h) { hidden = true; break; } continue; }
+          const d2 = (x - o.x) ** 2 + (y - o.y) ** 2;
+          if (d2 < o.r * o.r) { hidden = true; break; }
+          // A hole's shadow (`soft`, `core`: src/worldDraw.js skyDisc): the star dimmed by `core` at the horizon, less outward, none at `soft`.
+          if (o.soft > o.r && d2 < o.soft * o.soft) {
+            const u = (Math.sqrt(d2) - o.r) / (o.soft - o.r), e = 1 - u * u * (3 - 2 * u);
+            dim *= 1 - o.core * Math.pow(e, 1.6);
+          }
         }
-        if (hidden) continue;
-        let alpha = base;
+        if (hidden || dim < 0.03) continue;
+        let alpha = base * dim;
         if (twinkle > 0) alpha *= 1 - twinkle * (0.5 + 0.5 * Math.sin(t * s.rate + s.phase));
         r.glyph(s.ch, x, y, s.color, alpha);
       }

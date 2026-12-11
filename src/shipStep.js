@@ -12,6 +12,7 @@ import { FLIGHT } from './flightConfig.js';
 import { stepDrift, stepDriftPush, dropDrift } from './drift.js';
 import { trickPreset, takeOff, stepAir, endAir, stepLanding } from './trick.js';
 import { steered } from './steering.js';
+import { stepHoleExit } from './holeRim.js';
 
 // One step of `dt` s of the ship flying free. Hands that carry a direction on the screen (GAMEPLAY's STEERING SCREEN, `input.aim`) are
 // made the chassis' verbs here, every step, before anything reads them (src/steering.js steered).
@@ -25,6 +26,8 @@ export function stepShip(world, dt, hands) {
     ship.vx += g.x * dt;
     ship.vy += g.y * dt;
     ship.pull = Math.hypot(g.x, g.y);
+    // Thrown out of a hole: that hole pushes the hull out instead of pulling it (src/holeRim.js).
+    stepHoleExit(world, dt);
     for (const s of world.stations) s.repel(ship, world.delta.bind(world), dt);
     stepOrbits(world, dt);
     world.stepBoundary(dt);

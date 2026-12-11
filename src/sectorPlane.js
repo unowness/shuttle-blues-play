@@ -21,6 +21,7 @@ import { shiftVanishing } from './vanish.js';
 import { terraPlanet } from './terra.js';
 import { laySkyCoins } from './skyCoins.js';
 import { islandPush, islandHold, nearIsland, islandsHere } from './islands.js';
+import { stepHoleRims, RIM } from './holeRim.js';
 
 // The four sides of the boss's smoke square as dead edges (edgeDepths): an axis and the way out.
 const ARENA_EDGES = Object.freeze([['x', -1], ['x', 1], ['y', -1], ['y', 1]].map(([axis, dir]) => Object.freeze({ axis, dir, arena: true })));
@@ -255,9 +256,10 @@ export function ropeAccel(depth, out) {
 }
 
 // The rope on the ship. Applied to velocity before the ship integrates, like gravity. A dive deeper than
-// `soundDepth` reports itself once, as the rope throws the ship back ('boundaryBlocked'); leaving the fog ends it.
+// `soundDepth` reports itself once, as the rope throws the ship back ('boundaryBlocked'); leaving the fog ends it. A black hole's rim
+// is the same rope (src/holeRim.js), on the ship alone.
 export function stepBoundary(world, dt) {
-  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena && !islandsHere(world).length)) return;
+  if (world.topology.mode !== PLANE || (!world.deadEdges.length && !world.bossArena && !islandsHere(world).length && !world.holes.length)) return;
   const ship = world.ship, B = CONFIG.sector.boundary;
   let deepest = 0, back = false;
   for (const { edge, depth } of world.edgeDepths(ship.x, ship.y)) {
@@ -277,11 +279,16 @@ export function stepBoundary(world, dt) {
     deepest = Math.max(deepest, inIsland);
     if (ship.vx * ISLAND_ACC.ax + ship.vy * ISLAND_ACC.ay > 0) back = true;
   }
+  // A hole's rim tears at CONFIG.blackHole.rim.give, before the edge's sound depth: a throw from half as deep sounds the rope.
+  const inRim = stepHoleRims(world, dt);
+  if (inRim > 0) { deepest = Math.max(deepest, inRim); if (RIM.back) back = true; }
+  const rimDeep = inRim >= CONFIG.blackHole.rim.give / 2;
   world.stepFogWake(dt, deepest);
-  const dive = world.ropeDive ?? (world.ropeDive = { deepest: 0, told: false });
-  if (deepest <= 0) { dive.deepest = 0; dive.told = false; return; }
+  const dive = world.ropeDive ?? (world.ropeDive = { deepest: 0, told: false, rim: false });
+  if (deepest <= 0) { dive.deepest = 0; dive.told = false; dive.rim = false; return; }
   dive.deepest = Math.max(dive.deepest, deepest);
-  if (back && !dive.told && dive.deepest >= B.soundDepth) {
+  if (rimDeep) dive.rim = true;
+  if (back && !dive.told && (dive.deepest >= B.soundDepth || dive.rim)) {
     dive.told = true;
     world.emit('boundaryBlocked', { sectorId: world.sector.id, label: world.sector.label, depth: Math.round(dive.deepest) });
   }

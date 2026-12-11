@@ -248,12 +248,24 @@ export const BODIES = {
   },
 
   blackHole: {
-    armCount: 6,
-    samples: 74,
-    twist: 3.4,
-    armWidth: 0.075,
-    ramp: '@#*+=:-.',
     color: '#b79bff',
+    // Its look (src/holeArt.js; SX's picks of 2026-12-10 and 11, sheets 796-802: T2 THIN GALAXY over H3 SHADOW, glyphs flung off the
+    // edge). Places down the well are shares of the way from the horizon (0) to the disc's edge (1). The gas: thickest at `lip`, gone
+    // by 1.05, a band under the lip down to `inner` and a trail of `trail` below it; its smoke laid along a spiral that turns `wind`
+    // radians from the edge to the horizon and goes round `turn` radians a radian of the hole's phase; `grain` the smoke's noise (cycles
+    // round, cycles down, octaves). `arms`: the smoke gathered into `count` arms, `sharp` how narrow, `haze` what is left between them,
+    // `weight` the gas they carry; a wave of climbing glyphs runs `waves` times down each at `wave` cycles a second. `shadow`: the
+    // see-through black that swallows the stars, out to `reach` of the disc, `core` its opacity at the horizon. `fling`: `count` glyphs
+    // flung off a hole of disc `per` (more in a larger one), each living `life` s, leaving the lip at `from`, flying `along` u/s with
+    // the spin and `out` u/s outward, `spread` radians either side of an arm, at most `alpha`.
+    look: {
+      ramp: ' .:-=+*#',
+      lip: 0.88, inner: 0.45, trail: 0.16, wind: 8, turn: 0.8,
+      grain: { around: 9, down: 7, octaves: 2 },
+      arms: { count: 2, sharp: 2.2, haze: 0.2, weight: 1.9, waves: 2.5, wave: 0.18 },
+      shadow: { reach: 1.6, core: 0.97 },
+      fling: { count: 14, per: 250, life: [1.2, 2.0], from: [0.92, 1.02], along: [70, 130], out: [30, 60], spread: 0.9, alpha: 0.9 },
+    },
     // A passage, not a death (SX, 2026-09-24). A ship past the horizon comes
     // out of another hole, picked at random on every passage and never the
     // one it fell into, on the same heading, at least `ejectMargin` times the
@@ -268,6 +280,14 @@ export const BODIES = {
     // heading that is clear (World.exitHeading).
     exitClear: 15,
     exitTurnStep: 10,
+    // The rim and the way out (src/holeRim.js; SX, 2026-12-10: «сделай их упругими на входе как облака по краям розовые, но все равно
+    // можно пробиться, а на выходе наоборот отталкивай как от бортика»). The rim: the cloud islands' rope round the hole, its front at
+    // `front` of the disc; a hull `give` u past it has torn through, and the pull takes it: at the STANDARD's push a run reaching the
+    // front at about 720 u/s or more breaks in, a drift the pull brings bounces off or lies on the rim (any hole). The way out:
+    // the hull comes up `from` horizons from the exit's middle, pushed out by a spring and neither pulled nor held by that hole until it
+    // is past `to` of its disc, leaving there `ejectMargin` times faster than the hole could hold it.
+    rim: { front: 0.95, give: 95 },
+    exit: { from: 2.2, to: 1.05 },
     // The secret hole, the way into the hidden sector (src/secretHole.js; SX, 2026-10-02: «юзер должен узнать ее по тому что
     // она крутится в другую сторону и внутри себя имеет кольцо другого цвета или некоторые символы в ее рисунке розовые»).
     // It turns the other way (SECRET_HOLE.spinDir in src/sectors.js) and wears one tell, `tell`: 'glyphs' is H1 PINK GLYPHS,

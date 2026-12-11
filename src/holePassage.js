@@ -8,6 +8,7 @@ import { sectorById, sectorTitle, holeDef } from './sectors.js';
 import { SECRET_HOLE_ID, SECRET_EXIT_ID, moveSecretHole } from './secretHole.js';
 import { sectorOpen } from './frontier.js';
 import { restackTows } from './tow.js';
+import { exitFrom, exitTo, exitSpeed } from './holeRim.js';
 
 // Where each hole leads: the ring (SX, 2026-10-19: «в черных дырах черные дыры все выкидывают в другие сектора ... Придумай
 // распределение кто куда кидает»; his pick, «Да, строй кольцо с новой дырой в K-05»). The grid's holes stand in a ring in the
@@ -34,8 +35,8 @@ export function holeExit(holeId, ledger) {
 
 // A black hole is a passage, not a death (SX, 2026-09-24). The ship comes out
 // of another hole, the ring's next (holeExit), on the heading it fell in with,
-// just outside the exit's strong pull and fast enough to leave it, and that
-// hole cannot take it again for a moment. Cargo, camera and follower keep their
+// pushed out of it (src/holeRim.js), and that hole cannot take it again for a
+// moment. Cargo, camera and follower keep their
 // offsets from the ship. The trace starts again: a ghost never slides across the map.
 export function transitHole(world, hole) {
   const ship = world.ship;
@@ -62,27 +63,26 @@ export function transitHole(world, hole) {
   // the coast is checked against it too (SX: «а секретная переезжает»).
   // Under the lure it has gone already (met, and the pilot far off in O-08), and comes again as the lure says.
   if (hole.id === SECRET_EXIT_ID && !world.secretLure) moveSecretHole(world, { sectorId: to.id, x: exit.x, y: exit.y });
-  // Surface where the pull falls below a share of the engine's thrust, but
-  // never past the disc: the ship comes out of the swirl, not out of empty
-  // space. A weaker engine (2026-09-26: thrust 1150 -> 540) needs no further
-  // reach, because the ejection below already beats the escape speed there.
-  const thrust = ship.params().thrust;
-  const pull = Math.sqrt(exit.mass / (thrust * CONFIG.stranded.gravityShare));
-  const reach = Math.max(exit.horizon * 3, Math.min(exit.disc * 0.95, Math.max(exit.disc * 0.7, pull)));
-  const escape = Math.sqrt((2 * exit.mass) / reach);
-  const leave = Math.min(ship.params().maxSpeed, Math.max(speed, escape * B.ejectMargin));
-  // On the heading it fell in with, or the nearest one from which a coast is not
-  // taken by a hole or a planet again (World.exitHeading).
+  // Up out of the dark inside the exit's cloud, at the speed it fell in with, and pushed out from there as off a rail: that hole neither
+  // pulls nor holds it until it is past the end of the way out, where it leaves faster than the hole could hold it (src/holeRim.js; SX,
+  // 2026-12-10: «на выходе наоборот отталкивай как от бортика»). Until then it surfaced just outside the strong pull, thrown at the
+  // escape speed there.
+  const top = ship.params().maxSpeed;
+  const start = Math.min(top, speed), up = exitFrom(exit), end = exitTo(exit);
+  const leave = Math.min(top, exitSpeed(exit, start));
+  // On the heading it fell in with, or the nearest one from which a coast from the end of the way out is not taken by a hole or a
+  // planet again (World.exitHeading).
   const fell = Math.atan2(uy, ux);
-  const heading = world.exitHeading(exit, reach, leave, fell);
+  const heading = world.exitHeading(exit, end, leave, fell);
   const hx = Math.cos(heading), hy = Math.sin(heading);
-  ship.x = exit.x + hx * reach;
-  ship.y = exit.y + hy * reach;
-  ship.vx = hx * leave;
-  ship.vy = hy * leave;
+  ship.x = exit.x + hx * up;
+  ship.y = exit.y + hy * up;
+  ship.vx = hx * start;
+  ship.vy = hy * start;
   ship.angle = heading;
   ship.angVel = 0;
   ship.holeGrace = B.grace;
+  ship.holeOut = exit;
 
   world.cam.x += ship.x - oldX;
   world.cam.y += ship.y - oldY;

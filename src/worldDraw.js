@@ -67,11 +67,14 @@ function fogJoin(edgeAt, edgeOrder, edges, key, bits) {
 // The list of what stands in front of the sky and the discs in it (World.skyOccluders), kept from frame to frame.
 const SKY = [], SKY_DISCS = [];
 let skyDiscs = 0;
-function skyDisc(world, r, k, x, y, radius) {
-  const d = SKY_DISCS[skyDiscs] ?? (SKY_DISCS[skyDiscs] = { x: 0, y: 0, r: 0 });
+// `soft` and `core`, a hole's: past the body's edge out to `soft` the stars are not hidden but dimmed, by `core` at the edge and less
+// and less outward (src/starfield.js), the shadow SX took on sheet 802 (H3 SHADOW; CONFIG.blackHole.look.shadow).
+function skyDisc(world, r, k, x, y, radius, soft = 0, core = 0) {
+  const d = SKY_DISCS[skyDiscs] ?? (SKY_DISCS[skyDiscs] = { x: 0, y: 0, r: 0, soft: 0, core: 0 });
   skyDiscs++;
   const z = r.zoom ?? 1;
   d.x = world.projectX(r, x) + world.lean.x * k * z; d.y = world.projectY(r, y) + world.lean.y * k * z; d.r = radius * z;
+  d.soft = soft * z; d.core = core;
   SKY.push(d);
 }
 
@@ -689,12 +692,13 @@ class WorldDrawing {
   skyOccluders(r) {
     SKY.length = 0; skyDiscs = 0;
     const k = leanLook(CONFIG.depth?.bodies ?? 0, this.lean.layers);
+    const shade = CONFIG.blackHole.look.shadow;
     for (const p of this.planets) skyDisc(this, r, k, p.x, p.y, p.radius);
-    for (const h of this.holes) skyDisc(this, r, k, h.x, h.y, h.horizon);
+    for (const h of this.holes) skyDisc(this, r, k, h.x, h.y, h.horizon, h.disc * shade.reach, shade.core);
     for (const n of this.neighbours) {
       const b = this.sectorBodies(n.sector);
       for (const p of b.planets) skyDisc(this, r, k, p.x + n.ox, p.y + n.oy, p.radius);
-      for (const h of b.holes) skyDisc(this, r, k, h.x + n.ox, h.y + n.oy, h.horizon);
+      for (const h of b.holes) skyDisc(this, r, k, h.x + n.ox, h.y + n.oy, h.horizon, h.disc * shade.reach, shade.core);
     }
     this.coverSigns(r, this.sector.id, 0, 0);
     for (const n of this.neighbours) this.coverSigns(r, n.sector.id, n.ox, n.oy);

@@ -1,4 +1,5 @@
 import { CONFIG } from './config.js';
+import { drawHole } from './holeArt.js';
 import { TAU, clamp, between, lerp, mulberry32, fbmWrapped, rampGlyph, mixHex } from './util.js';
 
 const LON_PERIOD = 12; // integer, so the longitude noise meets itself at the seam
@@ -130,68 +131,8 @@ export class BlackHole {
 
   update(dt) { this.phase += dt * 0.35 * this.spinDir; }
 
-  draw(r, sx, sy, t) {
-    const reach = this.disc * 1.12;
-    if (sx + reach < 0 || sx - reach > r.width) return;
-    if (sy + reach < 0 || sy - reach > r.height) return;
-
-    const cfg = CONFIG.blackHole;
-    // The secret hole is known by a tell in its drawing (SX, 2026-10-02: «внутри себя имеет кольцо другого цвета или
-    // некоторые символы в ее рисунке розовые»): some of its glyphs pink, or a ring of glyphs pink inside it. It turns
-    // the other way as well (`spinDir`, the twist mirrored below).
-    const tell = this.tell ?? (this.secret ? cfg.secret.tell : null), S = cfg.secret;
-    const armStep = TAU / cfg.armCount;
-    // One sample per cell of radius: any denser and the glyphs overdraw into
-    // a solid smear instead of reading as a disc.
-    const inner = this.horizon * 1.15;
-    const samples = clamp(Math.round((this.disc - inner) / r.cellW), 10, cfg.samples);
-
-    for (let a = 0; a < cfg.armCount; a++) {
-      for (let s = 0; s < samples; s++) {
-        const f = s / (samples - 1);
-        // Linear in radius keeps the glyph spacing even instead of clotting
-        // into a white blob near the core.
-        const rad = lerp(inner, this.disc, f);
-        // Keplerian shear: the inner disc laps the outer one.
-        const omega = 26000 / Math.pow(rad, 1.5);
-        // The twist follows the spin, so a hole turning the other way (the hidden sector's) is the mirror image of
-        // the others, its arms trailing as theirs do.
-        const base = a * armStep + f * cfg.twist * this.spinDir + this.phase + t * omega * 0.02 * this.spinDir;
-        const ch = rampGlyph(cfg.ramp, f);
-        const pink = tell === 'glyphs' && (s + a * S.glyphs.stagger) % S.glyphs.every === 0;
-        const tone = pink ? S.ink : mixHex('#ffffff', cfg.color, clamp(f * 1.4, 0, 1));
-        const alpha = clamp(0.92 - f * 0.72, pink ? S.glyphs.floor : 0.12, 0.92);
-        // Two strands per arm so the spiral reads as a band, not a dotted line.
-        // The disc is a circle on the screen: cells are placed by pixel, so the
-        // same radius in both axes is round (it was squashed to 0.9 in y, and SX,
-        // 2026-09-30: "черные дыры стали овальными, сделай их круглыми").
-        const spread = cfg.armWidth * (0.25 + f);
-        for (let k = -1; k <= 1; k += 2) {
-          const theta = base + k * spread;
-          r.glyph(ch, sx + Math.cos(theta) * rad, sy + Math.sin(theta) * rad,
-            tone, alpha * (k < 0 ? 1 : 0.6));
-        }
-      }
-    }
-
-    // Photon ring: a thin bright circle right at the horizon.
-    const ringR = this.horizon * 1.04;
-    const ringN = Math.max(12, Math.round((TAU * ringR) / r.cellW));
-    for (let i = 0; i < ringN; i++) {
-      const th = (i / ringN) * TAU + this.phase * 0.6;
-      r.glyph('·', sx + Math.cos(th) * ringR, sy + Math.sin(th) * ringR, '#ffffff', 0.55);
-    }
-
-    // The secret hole's other tell: a ring of pink glyphs inside the disc, turning with it.
-    if (tell === 'ring') {
-      const R = lerp(inner, this.disc, S.ring.at);
-      const n = Math.max(12, Math.round((TAU * R) / (r.cellW * S.ring.step)));
-      for (let i = 0; i < n; i++) {
-        const th = (i / n) * TAU + this.phase * 0.6;
-        r.glyph(S.ring.glyph, sx + Math.cos(th) * R, sy + Math.sin(th) * R, S.ink, S.ring.alpha);
-      }
-    }
-  }
+  // Its look is src/holeArt.js (SX's picks of 2026-12-10 and 11).
+  draw(r, sx, sy, t) { drawHole(this, r, sx, sy, t); }
 }
 
 // -------------------------------------------------------------- asteroid ---

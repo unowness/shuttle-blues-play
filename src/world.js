@@ -203,7 +203,7 @@ export class World {
     this.deadEdges = [];
     // A dive into a dead edge's fog: how deep it went, and whether the rope's sound was played (World.stepBoundary);
     // the fog's wake, where the ship has been in it lately (World.drawDeadEdges).
-    this.ropeDive = { deepest: 0, told: false };
+    this.ropeDive = { deepest: 0, told: false, rim: false };
     this.fogWake = [];
     // The fog puffs' own clock (World.stepFogWake): a counter for their jitter, and when the hull and the exhaust last left one;
     // and the cells the fog is worked in, a buffer the drawing keeps (src/worldDraw.js), null until the fog is first drawn.
