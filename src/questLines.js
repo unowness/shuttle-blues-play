@@ -144,14 +144,12 @@ export const QUEST_LINES = Object.freeze({
   }),
   // The opening chapter's objectives (src/opening.js).
   opening: Object.freeze({
-    collect: line(0, [], () => 'GET YOUR SHUTTLE'),
-    board: line(0, [], () => 'BOARD YOUR SHUTTLE'),
+    // The first leg (since 2026-12-12): the damaged shuttle to A's service, its repair there.
+    fix: line(0, [], () => 'FIX YOUR SHUTTLE'),
     brake: line(1, [], () => 'BRAKE TO A STOP', { act: true }),
     service: line(1, ['station'], (station) => `GO TO ${station}`, { act: true }),
-    reached: line(0, ['station'], (station) => `${station} REACHED`),
-    serviceBerth: line(1, [], () => 'SERVICE BERTH'),
-    berth: line(1, [], () => "SCOOTY'S BERTH"),
-    shuttle: line(0, [], () => 'YOUR SHUTTLE'),
+    serviceAt: line(1, ['station'], (station) => `${station} SERVICE`),
+    repaired: line(0, [], () => 'SHUTTLE REPAIRED'),
     radioFixed: line(1, [], () => 'RADIO REPAIRED'),
     call: line(0, [], () => 'GET DELIVERY INFO'),
     dispatch: line(1, ['station'], (station) => `${station} MECHANIC`),

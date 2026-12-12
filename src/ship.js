@@ -32,6 +32,9 @@ export class Ship {
     // The top a cup of coffee gives while it works (CONFIG.coffee.top, u/s), 0 without one; the world sets it (src/stationService.js
     // stepCoffee). `boosted` the chassis so boosted, made again only when either changes.
     this.boostTop = 0;
+    // The top a damaged engine holds the hull to (CONFIG.quests.opening.damagedTop, u/s), 0 without one: the opening's first leg (src/opening.js
+    // damagedTop; the world sets it). It holds whatever a cup of coffee gives.
+    this.capTop = 0;
     this.boosted = null;
     // The gravity on the hull this step, u/s^2 (src/shipStep.js sets it): the push's curve keeps enough to climb out (thrustShare).
     this.pull = 0;
@@ -127,10 +130,13 @@ export class Ship {
   // The chassis itself, or the profile its look flies with (src/chassis.js LOOK_FLIGHT: the STANDARD in CLIPPER): no allocation per step,
   // and no path by which a model file reaches these numbers (a look reaches them only through a row the chassis wrote). A cup of coffee (`boostTop`) raises its top to that, its push grown in the same share (SX, 2026-10-23:
   // «давай при кофе просто увеличивать до 1280»), so every reader of the top (the danger speed, the gauges, the reverse) follows; the turn
-  // and the brakes are the chassis's; a hull already as fast keeps its own.
+  // and the brakes are the chassis's; a hull already as fast keeps its own. A damaged engine (`capTop`) holds the top under it, its push lower
+  // in the same share, so the first leg flies the same curve, slower.
   params() {
-    const c = flownChassis(this.chassis, this.model?.id), top = this.boostTop;
-    if (!(top > c.maxSpeed)) return c;
+    const c = flownChassis(this.chassis, this.model?.id);
+    let top = this.boostTop > c.maxSpeed ? this.boostTop : c.maxSpeed;
+    if (this.capTop > 0 && this.capTop < top) top = this.capTop;
+    if (top === c.maxSpeed) return c;
     const b = this.boosted;
     if (b?.of === c && b.top === top) return b.profile;
     const k = top / c.maxSpeed;

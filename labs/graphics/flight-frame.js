@@ -19,6 +19,8 @@ import { stepCharm } from './charm.js';
 import { stepTracker } from './tracker.js';
 import { COCKPIT_FX, damageLevel, wearCockpit, shakeOffset, drawPieces, steerLight, mendCockpit, crackShape, drawCracked } from './cockpit-fx.js';
 import { keepFrame, startRespawn, respawning, handsOff, drawReboot, drawRisingShip, scrambleOf } from './respawn-fx.js';
+import { createBrokenShip, brokenMix, BROKEN, BROKEN_LOOKS, BROKEN_SMOKES } from './broken-ship.js';
+import { shuttleDamaged } from '../../src/opening.js';
 import { drawContextPlates, shipOverPlate } from './context.js';
 import { selectedTask, markedQuests, markShown, boardQuests, followPickedCargo } from '../../src/tasks.js';
 import { menuOpen } from '../../src/interaction.js';
@@ -68,6 +70,11 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   const hudPlace = game.hud.place;
 
   const pageTime = () => performance.now() / 1000;
+  // The opening's damaged shuttle (labs/graphics/broken-ship.js): its plan and smoke, in the look the game wears; the lab's `?broken=B1..B3` and
+  // `?smoke=S1..S3` wear another (the contact sheet's variants of 2026-12-12).
+  const asked = (key, table, fallback) => table[String(game.pageParams?.get?.(key) ?? '').toUpperCase()] ?? table[fallback];
+  const broken = createBrokenShip(), brokenLook = asked('broken', BROKEN_LOOKS, BROKEN.look);
+  const brokenSmoke = { state: broken, style: asked('smoke', BROKEN_SMOKES, BROKEN.smoke) };
 
   function updateShipScale(dt) {
     const ship = world.ship;
@@ -154,6 +161,13 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   // moment its window comes), in the windows' fade, and go in it once the ship flies; the cargo on the tether keeps its corners whatever
   // the ship does. The gray marks on the rim no longer go with them: SX flew it the same day and saw them blink (the ship's standing
   // changes every time it slows past 200 u/s or speeds past 236): «метки плохо, они моргают, давай не скрывать их».
+
+  // The room the windows stand in, as the last frame laid the interface: MODERN's own `area`, else between the helmet's floor and the deck's
+  // top (rim-marks.js playArea). An object's window and a talk's stand in it (labs/graphics/context.js floorPlace).
+  function windowArea(r) {
+    const L = game.lastHudLayout;
+    return L?.modern && L.area ? L.area : playArea(r, { boxes: game.hud.boxes, layout: L });
+  }
 
   // Contextual menu. Drawn flat and opaque over the world: no blur, no border
   // glow, no shadow. It is derived from the world every frame rather than stored,
@@ -368,8 +382,11 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // A wreck's wait keeps a frame of its own (the copy below, at the frame's end).
     if (!world.ship.alive && page.shipWasAlive) respawnFx.kept = false;
     page.shipWasAlive = world.ship.alive;
-    // Back from a wreck it stands mixed and is put back while it cannot be hurt, in place of the blink (labs/graphics/ship-scramble.js).
-    presentation.shipScramble = scrambleOf(respawnFx, world.ship);
+    // Back from a wreck it stands mixed and is put back while it cannot be hurt, in place of the blink (labs/graphics/ship-scramble.js). The
+    // opening's first leg: the shuttle damaged, partly out of place and smoking (labs/graphics/broken-ship.js), once any return is put back.
+    const mixed = scrambleOf(respawnFx, world.ship), damaged = shuttleDamaged(world);
+    presentation.shipScramble = damaged && (!mixed || mixed.u >= 1) ? brokenMix(broken, world.ship, brokenLook, world.time) : mixed;
+    presentation.shipSmoke = damaged ? brokenSmoke : null;
 
     // Checkpoint on a timer as well as on outcomes, so a long flight is not lost.
     saves.tick(rawDt);
@@ -490,7 +507,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       if (taskBox && !scooter) avoid.push(taskBox);
       if (noticeBox && !scooter) avoid.push(noticeBox);
       group('labels', renderer, (r) => {
-        const occupied = noteDuring(r, () => drawInteraction(r, avoid, wasModern && lastLayout.area ? lastLayout.area : playArea(r, { boxes: game.hud.boxes, layout: lastLayout })));
+        const occupied = noteDuring(r, () => drawInteraction(r, avoid, windowArea(r)));
         const trace = scooter ? null : ghost.drawLabel(r, world, occupied);
         if (trace) occupied.push(trace);
         if (!scooter) feedback.draw(r, world, occupied);
@@ -634,8 +651,11 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // tabs window is a lock and is not closed by a click. The pointer is theirs (src/hover.js), and the pause's after them.
     muteNotes(false);
     hoverReach(true);
+    // The job said at a new pilot's start (labs/graphics/start-window.js), over the flight, under a talk and any pop-up; over the quests'
+    // column as drawn this frame.
+    timed('start', () => screens.drawStart(given.quests && !scooter ? questBoard : null));
     // A talk's beat (labs/graphics/talk-beat.js): its veil over the whole frame and the speaker's window, under any pop-up.
-    timed('talk beat', () => game.beat.draw(renderer));
+    timed('talk beat', () => game.beat.draw(renderer, undefined, { area: windowArea(renderer) }));
     game.popupOnTop = timed('pop-ups', () => screens.drawPopups(now));
     game.hud.boxes = scooter ? { column: null, quests: null, header: null, shelf: null, notice: null } : modern ? { column: modernOut.column, quests: modernOut.quests, header: null, shelf: null,
       notice: notices.currentNoticeRect() ?? shifted(noticeRect(renderer, { title: "NOTICES APPEAR HERE", sub: 'DRAG TO MOVE', kind: 'news' }), offsetOf(hudPlace, 'notice')) }

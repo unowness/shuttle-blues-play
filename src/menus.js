@@ -331,7 +331,9 @@ export function stationActions(world, station, inside = world.docked === station
     for (const c of inside ? offers.slice(0, 1) : offers) {
       // Quoted at the tariff of now: the one the job will keep once accepted.
       const quote = jobQuote(quoteJob(c, world.ledger.restored.size));
-      actions.push({ label: `ACCEPT ${c.label}`, cargo: true, offer: true, contractId: c.id, note: `${cargoOf(c).name} / ${formatCR(quote)} CR / ${clockText(parTime(c))}`, run: () => world.acceptContract(c) });
+      // Its keycap framed in the cargo's green, as the cargo's DELIVER (SX, 2026-12-12: «цифра взять груз, пусть она будет зеленой ... Только
+      // рамочка»); the story's freight its purple (src/world.js stationRows: the opening's rows over these).
+      actions.push({ label: `ACCEPT ${c.label}`, cargo: true, offer: true, tone: CARGO_TONE, contractId: c.id, note: `${cargoOf(c).name} / ${formatCR(quote)} CR / ${clockText(parTime(c))}`, run: () => world.acceptContract(c) });
     }
   }
 

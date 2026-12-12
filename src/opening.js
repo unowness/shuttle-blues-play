@@ -3,19 +3,23 @@ import { START_STATIONS, stationDefById, sectorById, startRuinOf } from './secto
 import { formatCR, INVEST_STEPS, guardSize } from './ruins.js';
 import { findsFor, findDef, isAvailable, placedFind, findTitle, FREE_WORDS } from './rewards.js';
 import { openingContract, openingJobId, isOpeningJob, quoteJob, jobQuote, parTime, clockText, cargoOf } from './contracts.js';
-import { LOANER, flyingLoaner } from './loaner.js';
-import { shipById, shipModel } from './hangar.js';
 import { QUEST_LINES as QL } from './questLines.js';
 import { CLAIM, earnWaiver, payCash } from './rewardLedger.js';
 
 // The opening chapter, slices 1 to 5 (codex/start-and-narrative/HANDOFF.md section 6, CAMPAIGN.md 01-16; SX's answers on
-// labs/graphics/sketches/economy-decisions.html, 2026-10-04: 7A the chapter's 15 steps whole, N1 to the first cache; 8A the loaner
-// SCOOTY JR. and its mechanic SCOOTY; 3B a short braking practice in the first leg; 9A the first souvenir a free claim, no cash thanks:
-// the chapter's cache opens for 0 CR, SX's answer of 2026-10-04; since 2026-10-08 it is the first claim of the reward ledger,
-// `intro-souvenir`, src/rewardLedger.js; 10A old saves keep everything, SCOOTY JR. never appears for them).
+// labs/graphics/sketches/economy-decisions.html, 2026-10-04: 7A the chapter's 15 steps whole, N1 to the first cache; 3B a short braking
+// practice in the first leg; 9A the first souvenir a free claim, no cash thanks: the chapter's cache opens for 0 CR, SX's answer of
+// 2026-10-04; since 2026-10-08 it is the first claim of the reward ledger, `intro-souvenir`, src/rewardLedger.js; 10A old saves keep
+// everything). His 8A, the loaner SCOOTY JR. flown from HOME to A where the pilot's own shuttle waited, was cut on 2026-12-12 (SX: «Давай
+// вырежем из игры вступление про скутер и типа получите свой шаттл ... Сразу из своего гаража вылетаешь на шаттле»; «от твоего корабля валит
+// сильный дым ... первый квест – это долетите до ближайшего сервиса и почините свой корабль ... пусть его максимальная скорость будет типа 800,
+// да, чтобы или 700 даже»): SCOOTY JR. stays a look of the hangar after the opening (src/shipLooks.js), and is never flown in it.
 //
-// A new pilot leaves HOME in SCOOTY JR. (src/loaner.js) while their own shuttle is in service at A, the working start station
-// nearest HOME; docks there, hands the loaner back and boards their own shuttle, its radio repaired for free; hears the first call;
+// A new pilot leaves HOME in their own shuttle, damaged: smoke pours off it, its drawing is partly out of place (the page's,
+// labs/graphics/broken-ship.js) and its top is held to CONFIG.quests.opening.damagedTop (`damagedTop`, Ship.capTop). A window says the
+// job (the page's, labs/graphics/start-window.js, at `openingBrief`): there is work at A, the working start station nearest HOME, and the
+// engine wants A's service first. The pilot flies there, trying the brakes on the way, and has the shuttle repaired by a row of A's menu,
+// free, its radio too; hears the first call;
 // is fitted with the locator and the map at A's dispatch, which mark B, the other working start station; takes a small first
 // freight to B with a generous target time and a receipt that tells the time it took; refuels at B; and opens the sealed cache C a
 // receiver at B marks, the nearest souvenir cache that can be opened, free. Slice 3 (chat N2 part 1, 2026-10-08): the pilot takes the
@@ -27,7 +31,7 @@ import { CLAIM, earnWaiver, payCash } from './rewardLedger.js';
 // check: a sound hull is a finished lesson, a mend is the pilot's to buy), and then works for the rest of R's price as they choose,
 // the freight and the calls open to them as anywhere, until it is restored; the chapter then rests (REST). The stages, in order:
 //
-//   loaner   in SCOOTY JR., to A; the braking practice on the way          service  close by A: BOARD MY SHUTTLE
+//   service  the damaged shuttle to A, the braking practice on the way; close by A: REPAIR MY SHUTTLE
 //   call     the first call: GET THE DELIVERY DETAILS at A                freight  locator and map fitted: ACCEPT the first freight
 //   deliver  the first freight to B (the cargo is the objective)          fuel     refuel close by B (a full tank is enough)
 //   cache    open the cache C, for 0 CR                                     shelf    bring the souvenir to B: FIT THE SHELF (the shelf is shown)
@@ -36,6 +40,7 @@ import { CLAIM, earnWaiver, payCash } from './rewardLedger.js';
 //   guards   R's pirates, to beat (the firing hint on the way in)           fund     put the first money into R
 //   repair   meet the repair droid at R (a check of the hull)               work     reopen R: the rest of its price, as the pilot likes
 //   board    R is restored: the chapter rests (REST)
+// (A save of the stages `loaner` and `service` the scooter had is read into `service`: readOpening.)
 //
 // Already-satisfied steps are acknowledged, never made again (HANDOFF section 4.7): R told of with its pirates already beaten goes on
 // at the first money, one already funded at the work, one already restored at the end; a hull that needs no mend is the droid's finished
@@ -74,20 +79,21 @@ import { CLAIM, earnWaiver, payCash } from './rewardLedger.js';
 //   a, b     the two stations bound at the start; c the cache bound when the cache stage begins; braked the practice done;
 //            receipt the first freight's { elapsed, par, onTime }; fuel how the fuel stage ended ('bought' or 'full')
 //   fired    the shooting practice done (v24); repair how the lesson at the droid ended ('sound', 'checked' or 'served'; v24)
-// Everything else is read from the world: the loaner is out while the stage is `loaner` or `service` (and its chassis is on); the
-// locator and the map are fitted from `freight`; the shelf from `look`; the first freight is the ledger's (`opening:<a>:<b>`), the
+// Everything else is read from the world: the shuttle is damaged while the stage is `service`; the locator and the map are fitted from `freight`; the shelf from `look`; the first freight is the ledger's (`opening:<a>:<b>`), the
 // return load its mirror (`opening:<b>:<a>`); R is the start ruin (`startRuinOf`), what is put into it and whether its pirates are down
-// the ledger's. The radio is the pilot's own (Pilot.radio, saved with the card), given at BOARD MY SHUTTLE.
+// the ledger's. The radio is the pilot's own (Pilot.radio, saved with the card), given at REPAIR MY SHUTTLE.
 // What the chapter has paid or promised is the reward ledger's (src/rewardLedger.js): the free first souvenir, the radio's thanks.
 
 export const OPENING_VERSION = 1;
-export const STAGES = Object.freeze(['loaner', 'service', 'call', 'freight', 'deliver', 'fuel', 'cache', 'shelf', 'look', 'load', 'haul',
+export const STAGES = Object.freeze(['service', 'call', 'freight', 'deliver', 'fuel', 'cache', 'shelf', 'look', 'load', 'haul',
   'ruin', 'guards', 'fund', 'repair', 'work', 'board']);
 // Where the chapter rests: R restored, the new board the pilot's. A chapter at REST asks nothing of the pilot.
 export const REST = 'board';
 const STATUSES = Object.freeze(['active', 'veteran', 'skipped']);
 const REPAIRS = Object.freeze(['sound', 'checked', 'served']);
 const at = (stage) => STAGES.indexOf(stage);
+// The stages a save may hold from before the scooter was cut (2026-12-12), each read as the stage that took its place.
+const OLD_STAGES = Object.freeze({ loaner: 'service' });
 
 // The braking practice (SX's 3B): once the ship has gone `arm` u/s, the objective asks for the brake; held to under `stop` u/s, it is
 // done. It never blocks anything: a pilot who never flies that fast, or docks without it, goes on. And the firing practice (3B's other
@@ -106,9 +112,10 @@ export const CONTACT = Object.freeze({ look: 0.8, after: 5, retry: 2 });
 // say in their windows, by stage; `CALLS` what is said on the radio (`openingCall`), each [whole, short]: the notch says the short form where
 // there is one, and the talk of the station it came from says it whole, before its own lines, the next time its window is opened there
 // (`heard`, the step's memory: a reload starts the talk at what it says now). R's control and the repair droid have no window: theirs are
-// said whole. `NOTES` say where the pilot is, with no voice: the loaner's leg, the shelf fitted, the work on R after the droid.
+// said whole. `NOTES` say where the pilot is, with no voice: the shelf fitted, the work on R after the droid. `START` is the job as the start's
+// window says it (labs/graphics/start-window.js): its head and its lines, A's name in them.
 export const TALK = Object.freeze({
-  service: ["YOUR SHUTTLE'S READY. HOP OVER. LEAVE THE LOANER WITH US.", 'FIXED THE RADIO TOO. NO CHARGE FOR THAT.'],
+  service: ["THAT'S A LOT OF SMOKE. LET'S HAVE A LOOK AT THAT ENGINE.", "THE RADIO'S DEAD TOO. I'LL FIX BOTH. NO CHARGE."],
   call: (b) => [`THERE'S A LOAD GOING TO ${b}, BY THE WAY. DROP BACK IN IF YOU WANT THE JOB.`],
   freight: (b) => [`THE MAP AND LOCATOR ARE FITTED. YOU'RE GOING TO ${b}; IT'S MARKED ALREADY. THERE'S A BONUS FOR GETTING THERE ON TIME.`,
     "YOU'LL GET LESS IF YOU'RE LATE. STILL DELIVER IT. THEY NEED THAT CARGO."],
@@ -140,8 +147,11 @@ export const CALLS = Object.freeze({
   checked: ['INSPECTION COMPLETE. HULL DAMAGE DETECTED. REPAIR COST DISPLAYED.'],
   served: ['HULL RESTORED. CLEAR TO DEPART.'],
 });
+export const START = Object.freeze({
+  title: 'FIRST JOB',
+  lines: (a) => [`THERE'S A JOB FOR YOU AT ${a}.`, `YOUR ENGINE'S SMOKING AND WON'T GIVE FULL SPEED. GET IT FIXED AT ${a}'S SERVICE FIRST.`],
+});
 export const NOTES = Object.freeze({
-  loaner: ['SCOOTY JR.', "TAKE SCOOTY JR. TO THE WORKSHOP. YOUR SHUTTLE'S READY AND WAITING THERE. TRY THE BRAKES ON THE WAY."],
   shelf: ['SHELF FITTED', 'OPEN YOUR PILOT CARD, OR TAKE THE RETURN LOAD.'],
   work: (R) => [R, 'THE STATION STILL NEEDS REPAIR FUNDS. TAKE CARGO JOBS, HELP OTHER SHIPS, AND COME BACK WITH THE NEXT INSTALMENT.'],
 });
@@ -172,19 +182,19 @@ export function openingRoles(ledger) {
   return working.length >= 2 ? { a: working[0].id, b: working[1].id } : null;
 }
 
-// A new pilot's start (the page calls it once, after the deal and the start ruin are rolled): the roles bound, SCOOTY JR. on, its tank
-// and hull full. Returns the record.
+// A new pilot's start (the page calls it once, after the deal and the start ruin are rolled): the roles bound, the pilot's own shuttle damaged
+// (its top held: Ship.capTop), its tank and hull full. Returns the record.
 export function beginOpening(world) {
   const roles = openingRoles(world.ledger);
   if (!roles) return skipOpening(world);
-  world.opening = { version: OPENING_VERSION, status: 'active', stage: 'loaner', a: roles.a, b: roles.b, c: null, braked: false, receipt: null, fuel: null,
+  world.opening = { version: OPENING_VERSION, status: 'active', stage: 'service', a: roles.a, b: roles.b, c: null, braked: false, receipt: null, fuel: null,
     fired: false, repair: null };
-  putOnLoaner(world);
   world.hull = world.hullMax;
   world.fuel = world.fuelTank;
+  world.ship.capTop = damagedTop(world);
   return world.opening;
 }
-// The start as it was before the chapter (the page's hook for the golden master's scenarios and, later, a SKIP INTRO): no loaner,
+// The start as it was before the chapter (the page's hook for the golden master's scenarios and, later, a SKIP INTRO): the shuttle whole,
 // everything fitted but the radio (the next quest handed in gives it), the old radio line.
 export function skipOpening(world) {
   world.opening = { version: OPENING_VERSION, status: 'skipped' };
@@ -202,14 +212,12 @@ export function openingToJSON(world) {
 
 // A save's record, untrusted (World.restore, after the ledger, the catalogue and the flown ship are in place): a running chapter whose
 // stations are not the two working start stations of this pilot, whose stage or cache is not one this build knows, is read as a
-// veteran's (nothing is taken: everything is fitted, the radio as the pilot owns it, the old radio line runs). `saved` is the save's
-// hull and tank, held to SCOOTY JR.'s when the loaner is out. A save without a record (v17 of a world with none) has none.
-export function restoreOpening(world, raw, saved = {}) {
+// veteran's (nothing is taken: everything is fitted, the radio as the pilot owns it, the old radio line runs). A save without a record (v17
+// of a world with none) has none. A save in the scooter's leg (`loaner`, or `service` close by A) wakes in the pilot's own shuttle, damaged,
+// where it was: the first leg's, its repair a row of A's menu.
+export function restoreOpening(world, raw) {
   world.opening = readOpening(raw, world.ledger);
-  if (!loanerOut(world)) return world.opening;
-  putOnLoaner(world);
-  world.hull = Number.isFinite(saved.hull) ? Math.min(Math.max(1, saved.hull), world.hullMax) : world.hullMax;
-  world.fuel = Number.isFinite(saved.fuel) ? Math.min(Math.max(0, saved.fuel), world.fuelTank) : world.fuelTank;
+  world.ship.capTop = damagedTop(world);
   return world.opening;
 }
 function readOpening(raw, ledger) {
@@ -217,23 +225,26 @@ function readOpening(raw, ledger) {
   const veteran = { version: OPENING_VERSION, status: 'veteran' };
   if (typeof raw !== 'object' || raw.version !== OPENING_VERSION || !STATUSES.includes(raw.status)) return veteran;
   if (raw.status !== 'active') return { version: OPENING_VERSION, status: raw.status };
-  const roles = openingRoles(ledger);
-  if (!roles || raw.a !== roles.a || raw.b !== roles.b || !STAGES.includes(raw.stage)) return veteran;
+  const roles = openingRoles(ledger), stage = OLD_STAGES[raw.stage] ?? raw.stage;
+  if (!roles || raw.a !== roles.a || raw.b !== roles.b || !STAGES.includes(stage)) return veteran;
   const c = typeof raw.c === 'string' && findDef(raw.c, ledger)?.kind === 'souvenir' ? raw.c : null;
   const t = raw.receipt;
   const receipt = t && Number.isFinite(t.elapsed) && t.elapsed >= 0 && Number.isFinite(t.par) && t.par > 0
     ? { elapsed: t.elapsed, par: t.par, onTime: t.elapsed <= t.par } : null;
-  return { version: OPENING_VERSION, status: 'active', stage: raw.stage, a: raw.a, b: raw.b, c, braked: raw.braked === true, receipt,
+  return { version: OPENING_VERSION, status: 'active', stage, a: raw.a, b: raw.b, c, braked: raw.braked === true, receipt,
     fuel: raw.fuel === 'bought' || raw.fuel === 'full' ? raw.fuel : null,
     fired: raw.fired === true, repair: REPAIRS.includes(raw.repair) ? raw.repair : null };
 }
 
 // ------------------------------------------------------------------------------------------------ what the rest reads
 
-// SCOOTY JR. is out (flown, and in the save) while the pilot has not yet boarded their own shuttle.
-export const loanerOut = (world) => { const s = openingStage(world); return s === 'loaner' || s === 'service'; };
+// The pilot's shuttle is damaged (smoking, its drawing out of place, its top held) until A's service has repaired it: the first leg.
+export const shuttleDamaged = (world) => openingStage(world) === 'service';
+// The top the damaged shuttle is held to (CONFIG.quests.opening.damagedTop), or 0 for none: the world puts it on the hull every step
+// (World.step, Ship.capTop), and at the start, a load and the repair.
+export const damagedTop = (world) => (shuttleDamaged(world) ? CONFIG.quests.opening.damagedTop : 0);
 // The radio is the pilot's own once given (SX, 2026-10-05: «Виджет радио появляется только когда тебе радио выдают с квестами»): a new
-// pilot's with the shuttle, at the first call (boardShuttle); a pilot with no running chapter (a veteran, a skipped start, a check's
+// pilot's with the repair, at the first call (repairShuttle); a pilot with no running chapter (a veteran, a skipped start, a check's
 // world) has none until the next quest handed in or a station restored (src/questHooks.js giveRadio). The locator and the map from the delivery details; a
 // pilot with no running chapter has those, as before the chapter.
 export const radioFitted = (world) => world?.pilot?.radio === true;
@@ -241,7 +252,8 @@ export const navFitted = (world) => { const s = openingStage(world); return s ==
 // What of the interface the chapter has given, panel by panel: the page draws these and nothing else (SX, 2026-10-04, after playing
 // slices 1-2: «у меня сразу был открыт весь интерфейс, за квесты его не выдавали»; until then only the locator and the map waited, and
 // the pilot's whole cockpit, the quest list and the souvenir shelf stood from the first frame).
-//   cockpit  'loaner' SCOOTY JR.'s own (labs/graphics/scooty-deck.js) while the loaner is out, then 'own': the pilot's, with their shuttle
+//   cockpit  'own': the pilot's, with their shuttle, from the first frame (SCOOTY JR.'s handlebar, 'loaner', was the first leg's until
+//            2026-12-12)
 //   radio    owned (radioFitted): from the first call   column  the locator and its legend, from the delivery details
 //   map      with the column (M)                       shelf   the souvenir shelf, fitted at B (stage `look`), whatever the pilot owns
 //   quests   the quest list, from the first frame (SX, 2026-10-06: «основную линейку фиолетовых квестов выносить сбоку сразу»: the
@@ -252,7 +264,7 @@ export function interfaceGiven(world) {
   const s = openingStage(world), radio = radioFitted(world);
   if (s === null) return { cockpit: 'own', radio, column: true, quests: true, map: true, shelf: true };
   const nav = at(s) >= at('freight');
-  return { cockpit: loanerOut(world) ? 'loaner' : 'own', radio, column: nav, quests: true, map: nav,
+  return { cockpit: 'own', radio, column: nav, quests: true, map: nav,
     shelf: at(s) > at('shelf') };
 }
 // The guided stretch, to the first delivery: no droid or side quest asks for the pilot meanwhile (pirates and guards are not held; the
@@ -267,10 +279,11 @@ export const openingFunding = (world) => { const s = openingStage(world); return
 export const beforeFirstMoney = (world) => { const s = openingStage(world); return s !== null && at(s) < at('repair'); };
 // The old radio line (src/guide.js) waits while the chapter runs: one tutorial at a time.
 export const openingHoldsGuide = (world) => { const s = openingStage(world); return s !== null && s !== REST; };
-// Why the hangar will not change ships now, or null: SCOOTY JR. is not the pilot's to swap, and their own shuttle is at A.
+// Why the hangar will not change ships now, or null: the damaged shuttle goes to A's service first (the damage is the first leg's, read from
+// the stage, so any hull flown would wear it).
 export function openingHangarBar(world) {
-  if (!loanerOut(world) && !flyingLoaner(world)) return null;
-  return `YOUR SHUTTLE IS AT ${stationDefById(world.opening?.a)?.label ?? 'THE SERVICE BERTH'}`;
+  if (!shuttleDamaged(world)) return null;
+  return `FIX YOUR SHUTTLE AT ${label(world.opening.a)} FIRST`;
 }
 
 // The first freight, A to B (src/contracts.js `opening:<a>:<b>`): small, its own goods, a generous target time. And the return load,
@@ -289,11 +302,6 @@ export function closeBy(world, id) {
   if (!s || !world.ship.alive) return false;
   const d = world.delta(s.x, s.y, world.ship.x, world.ship.y);
   return Math.hypot(d.x, d.y) <= s.interactRadius;
-}
-function putOnLoaner(world) {
-  world.ship.setChassis(LOANER.chassis);
-  const model = shipModel(LOANER.id);
-  if (model) { model.scale = model.baseScale ?? model.scale; world.ship.setModel(model); }
 }
 function setStage(world, stage) {
   const r = running(world);
@@ -328,10 +336,10 @@ function ownsSouvenir(L) {
 // The step's memory (`world.openingState`), made the first time it is asked for.
 const stateOf = (world, r) => (world.openingState ??= { armed: false, dockFuel: null, foundSize: -1, owned: false, firstId: openingJobId(r.a, r.b),
   returnId: openingJobId(r.b, r.a), shots: 0, cooldown: 0, approached: false, lookAt: null, contactAt: 0, contactSaid: false, heard: {}, asked: false,
-  toldLoaner: false, aimed: false });
+  briefed: false, aimed: false });
 
 // Every step of the world (World.step): the braking practice, and the stages the world itself moves on (docked at A, the freight
-// accepted or lost, the tank full at B, the cache opened). The moves made by a menu's row are its own (boardShuttle, takeDetails).
+// accepted or lost, the tank full at B, the cache opened). The moves made by a menu's row are its own (repairShuttle, takeDetails).
 // `state` is the step's memory that no save needs: whether the practice is armed, the tank when the ship came close by B, whether the
 // finds hold a souvenir, and the two freights' ids (made once: a string made every step is garbage).
 export function stepOpening(world) {
@@ -341,14 +349,14 @@ export function stepOpening(world) {
   // (A's answer to the ask stands in its window while the ship is by A: openingTalk.)
   if (state.asked && !closeBy(world, r.a)) state.asked = false;
   switch (r.stage) {
-    case 'loaner': {
-      if (!state.toldLoaner) { state.toldLoaner = true; world.emit('openingNote', { title: NOTES.loaner[0], line: NOTES.loaner[1] }); }
+    case 'service': {
+      // The job said once a visit, in the start's window (the page's): a reload in the first leg says it again.
+      if (!state.briefed) { state.briefed = true; world.emit('openingBrief', { stationId: r.a, label: label(r.a) }); }
       const speed = Math.hypot(ship.vx, ship.vy);
       if (!r.braked && ship.alive && !world.docked) {
         if (speed >= PRACTICE.arm) state.armed = true;
         if (state.armed && ship.braking && speed <= PRACTICE.stop) { r.braked = true; world.emit('openingPractice', { what: 'brake' }); }
       }
-      if (closeBy(world, r.a)) setStage(world, 'service');
       break;
     }
     case 'freight': {
@@ -623,27 +631,23 @@ export const openingRepairAsked = (world, id) => {
   return (s === 'fund' || s === 'work') && id === ruinOf(world);
 };
 
-// A wreck in SCOOTY JR. costs nothing: no coins knocked out, no rescue bill (World.wreckShip asks). The pilot comes back in it near
-// the wreck, as any pilot does, and flies the leg again.
-export const courtesyWreck = (world) => flyingLoaner(world);
+// A wreck in the first leg costs nothing: no coins knocked out, no rescue bill (World.wreckShip asks). The pilot comes back near the wreck,
+// as any pilot does, still damaged, and flies the leg again.
+export const courtesyWreck = (world) => shuttleDamaged(world);
 
 // ------------------------------------------------------------------------------------------------ the menus at A
 
-// BOARD MY SHUTTLE (close by A, in the loaner): SCOOTY JR. stays with SCOOTY, the pilot is in their own shuttle (the hangar's flown
-// ship, its chassis and its drawing), serviced: a whole hull and a full tank. The radio works, the pilot's from now (Pilot.radio, in
-// the save); the first call comes at once.
-export function boardShuttle(world) {
+// REPAIR MY SHUTTLE (close by A, docked or not): the engine mended, free (the smoke, the drawing and the top are the shuttle's own again),
+// serviced too: a whole hull and a full tank. The radio works, the pilot's from now (Pilot.radio, in the save); the first call comes at once.
+export function repairShuttle(world) {
   const r = running(world);
   if (!r || r.stage !== 'service' || !closeBy(world, r.a)) { world.emit('actionRefused', { reason: 'NOT NOW' }); return false; }
-  const own = world.hangar.flying, ship = world.ship;
-  ship.setChassis(shipById(own)?.chassis ?? own);
-  const model = shipModel(own);
-  if (model) { model.scale = model.baseScale ?? model.scale; ship.setModel(model); }
   world.hull = world.hullMax;
   world.fuel = world.fuelTank;
   world.pilot.grantRadio(world.ledger.clock + CONFIG.quests.npcCall.after);
   setStage(world, 'call');
-  world.emit('loanerReturned', { stationId: r.a, label: label(r.a), shipId: own });
+  world.ship.capTop = damagedTop(world);
+  world.emit('shuttleRepaired', { stationId: r.a, label: label(r.a) });
   world.emit('openingCall', { who: `${label(r.a)} MECHANIC`, line: QL.banner.smallDelivery(label(r.b)) });
   return true;
 }
@@ -682,7 +686,7 @@ const guidedOffers = (stage) => at(stage) <= at('deliver') || (at(stage) >= at('
 export const openingHoldsOffers = (world) => { const r = running(world); return !!r && guidedOffers(r.stage); };
 
 // A station's rows under the chapter (World.stationActions, over src/menus.js's): freight offers are the chapter's through its two
-// freights; at A, close by in SCOOTY JR., its row, INFO and a docked ship's way out; after the call, its row first; then the
+// freights; at A, close by in the damaged shuttle, its repair, INFO and a docked ship's way out; after the call, its row first; then the
 // first freight; at B while the fuel stage runs, REFUEL close by (a docked ship has it among the station's services), then FIT THE SHELF
 // once the souvenir is brought, and the return load.
 export function openingActions(world, station, actions, inside = world.docked === station.id) {
@@ -704,7 +708,7 @@ export function openingActions(world, station, actions, inside = world.docked ==
   if (station.id !== r.a) return rows;
   if (r.stage === 'ruin' && closeBy(world, station.id)) rows = [{ label: `ABOUT ${label(ruinOf(world))}`, run: () => askAboutRuin(world) }, ...rows];
   if (r.stage === 'service' && closeBy(world, station.id)) {
-    return [{ label: 'BOARD MY SHUTTLE', run: () => boardShuttle(world) }, ...rows.filter((a) => a.label === 'UNDOCK' || a.label === 'INFO')];
+    return [{ label: 'REPAIR MY SHUTTLE', run: () => repairShuttle(world) }, ...rows.filter((a) => a.label === 'UNDOCK' || a.label === 'INFO')];
   }
   if (r.stage === 'call') rows = [{ label: 'DELIVERY DETAILS', run: () => takeDetails(world) }, ...rows];
   if (r.stage === 'freight' && !world.ledger.active) {
@@ -718,7 +722,7 @@ export function openingActions(world, station, actions, inside = world.docked ==
 // What A's people say in its menu (a dialog window, labs/graphics/context.js `talk`; the script's, labs/graphics/talk-beat.js), or null: TALK by
 // stage, after what was said on the radio from that station since (`heard`: CALLS whole). Everything said at A is its mechanic's (SX,
 // 2026-10-22: «Надо просто механик писать. Механик и диспатч тоже механик», his A1; SCOOTY / MECHANIC and A's DISPATCH until then), B's its
-// receiver's. Each talk names its conversation (`thread`): A's from the shuttle handed over to the first job, A's about the old station, B's.
+// receiver's. Each talk names its conversation (`thread`): A's from the shuttle's repair to the first job, A's about the old station, B's.
 export function openingTalk(world, station) {
   const r = running(world);
   if (!r) return null;
@@ -761,7 +765,7 @@ export function openingTalk(world, station) {
 // quest's own, in the quest's tone (flight-frame.js, locator.js radarContacts).
 const questId = (stage) => `opening:${stage}`;
 const stationTarget = (id) => { const d = stationDefById(id); return d ? { sectorId: d.sectorId, x: d.x, y: d.y, stationId: d.id, mark: d.id } : null; };
-// What the opening's own line is teaching just now (the objective's `teach`): the brake on the loaner's leg once the ship has gone `arm` u/s and
+// What the opening's own line is teaching just now (the objective's `teach`): the brake on the first leg once the ship has gone `arm` u/s and
 // not yet braked to a stop, the gun on the way in to R's pirates, until one is down or `shots` are fired. The objectives below read these two;
 // so does the skills' one-time hints (src/skillHints.js), whose moments stand off while the opening's line stands, as it names no key (the
 // tutorial's lines, RIDE and ARMS, name the key beside it).
@@ -770,20 +774,17 @@ const fireLine = (world, r) => !(world.posts?.get(ruinOf(world))?.down > 0) && !
 export function openingTeaches(world) {
   const r = running(world);
   if (!r) return null;
-  if (r.stage === 'loaner' && brakeLine(world, r)) return 'brake';
+  if (r.stage === 'service' && brakeLine(world, r) && !closeBy(world, r.a)) return 'brake';
   if (r.stage === 'guards' && fireLine(world, r)) return 'fire';
   return null;
 }
 const OBJECTIVES = {
-  loaner: (world, r) => {
-    const a = label(r.a), brake = brakeLine(world, r);
-    return { pointer: 'SERVICE', title: QL.opening.collect(), target: stationTarget(r.a), done: [QL.opening.reached(a), QL.opening.serviceBerth()],
-      sub: brake ? QL.opening.brake() : QL.opening.service(a), teach: brake ? 'brake' : null };
-  },
+  // The first leg: to A's service in the damaged shuttle (the brake tried on the way), then its repair, a row of A's menu close by.
   service: (world, r) => {
-    const a = label(r.a), near = closeBy(world, r.a);
-    return { pointer: 'SERVICE', title: near ? QL.opening.board() : QL.opening.collect(), target: stationTarget(r.a),
-      sub: near ? QL.opening.berth() : QL.opening.service(a), done: [QL.opening.shuttle(), QL.opening.radioFixed()] };
+    const a = label(r.a), near = closeBy(world, r.a), brake = !near && brakeLine(world, r);
+    return { pointer: 'SERVICE', title: QL.opening.fix(), target: stationTarget(r.a),
+      sub: brake ? QL.opening.brake() : near ? QL.opening.serviceAt(a) : QL.opening.service(a), done: [QL.opening.repaired(), QL.opening.radioFixed()],
+      teach: brake ? 'brake' : null };
   },
   call: (world, r) => ({ pointer: label(r.a), title: QL.opening.call(), sub: QL.opening.dispatch(label(r.a)), target: stationTarget(r.a),
     done: [QL.opening.fitted(), QL.opening.marked(label(r.b))] }),

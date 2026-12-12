@@ -123,6 +123,9 @@ export const QUESTS = {
     // `offerFloor` the least share of its chance an offer keeps when every kind there is was offered lately. `lean` 1 turns it all off.
     mix: { window: 1200, lean: 0.6, floor: 0.12, met: 1, asked: 2, offerFloor: 0.3 },
     stranger: { fee: 75 },
+    // The opening's first leg (src/opening.js): the pilot's own shuttle, damaged, held to `damagedTop` u/s until A's service repairs it (SX,
+    // 2026-12-12: «пусть его максимальная скорость будет типа 800, да, чтобы или 700 даже, чтобы пользователь учился летать»).
+    opening: { damagedTop: 700 },
     guide: { rest: 120, pay: { 'first-run': 50, 'a-souvenir': 25, 'on-the-radio': 25, 'the-guards': 100,
       'first-coins-in': 50, 'a-paint': 25, 'home': 25, 'rebuild': 200 } },
     // The radio's first NPC quest (src/questHooks.js stepRadioCall; SX, 2026-10-06: «первый квест нпс, мы получаем по радио через 1

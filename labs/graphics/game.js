@@ -512,6 +512,8 @@ export function createGame(env) {
   window.SPASER.skillHints = game.skillHints;
   // The screens, the pause, a talk's beat and the menu's state: what tools/click-audit.mjs reads before and after a click.
   Object.assign(window.SPASER, { screens: game.screens, pause: game.pause, beat: game.beat, menu: game.menu, lean: game.lean });
+  // The interface's layout as the last frame laid it (its play area, the boxes the windows keep off): what a tool measures the windows by.
+  window.SPASER.hudLayout = () => game.lastHudLayout ?? null;
 
   // Nothing is saved while only the title has been up: the world has not run (labs/graphics/page-boot.js).
   window.addEventListener('pagehide', leave);

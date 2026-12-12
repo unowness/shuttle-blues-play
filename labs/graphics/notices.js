@@ -356,9 +356,11 @@ export function createNotices(game) {
         case 'suitcaseLost': notify(QL.errand.late(), SUITCASE.lost, { kind: 'danger', life: 3.6, fate: 'flip' }); break;
         case 'pesterLost': notify(QL.pester.late(), PESTER.lostNote, { kind: 'danger', life: 3.6, fate: 'flip' }); break;
         // The opening chapter (src/opening.js): a line of A's or B's people on the radio; the braking practice done; the locator and the
-        // map fitted, B marked on both, or the shelf fitted at B; SCOOTY JR. handed back and the pilot's own shuttle drawn (its model, as a ship changed).
+        // map fitted, B marked on both, or the shelf fitted at B; the shuttle repaired at A; the job said at the start, in its window.
         case 'openingCall': notify(e.who, e.line, { kind: 'news', life: 4.2, fate: 'flip' }); break;
-        // Where the pilot is, with no voice (src/opening.js NOTES): the loaner's leg, the work on R.
+        // Where the pilot is, with no voice (src/opening.js NOTES): the shelf, the work on R.
+        case 'openingNote': notify(e.title, e.line, { kind: 'news', life: 4.2, fate: 'flip' }); break;
+        case 'openingBrief': screens.openStart?.(e.label); break;
         case 'openingNote': notify(e.title, e.line, { kind: 'news', life: 4.2, fate: 'flip' }); break;
         case 'openingPractice':
           if (e.what === 'aim') notify('CONTROLS', aimWords(fitScheme(game.schemes?.scheme())), { kind: 'news', life: 4.2, fate: 'flip' });
@@ -372,12 +374,10 @@ export function createNotices(game) {
           else if (e.what === 'ruin') notify(`${e.label} MARKED`, `${e.cost} CR TO RESTORE`, { kind: 'gain', life: 3.8, fate: 'flip' });
           else notify('LOCATOR AND MAP FITTED', `${e.label} IS MARKED`, { kind: 'gain', life: 3.6, fate: 'gone' });
           break;
-        case 'loanerReturned': {
-          const model = shipModel(e.shipId);
-          if (model) game.applyModel(model);
-          notify('YOUR SHUTTLE', 'RADIO REPAIRED / NO CHARGE', { kind: 'gain', life: 3.6, fate: 'gone' });
+        case 'shuttleRepaired':
+          screens.closeStart?.(false);
+          notify('SHUTTLE REPAIRED', 'RADIO TOO / NO CHARGE', { kind: 'gain', life: 3.6, fate: 'gone' });
           break;
-        }
         // The reference ships' quests (src/specials.js): the plate and the pointer say how it goes; what the page says is that a
         // ship is yours for the run, that it is over, and what it left (saved at once: it is the pilot's for good).
         case 'specialBoarded': notify(e.label, 'SHIP BORROWED / YOUR SHIP PARKED HERE', { kind: 'news', life: 3.2, fate: 'gone' }); break;

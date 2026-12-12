@@ -48,6 +48,10 @@ export const ECONOMY = {
     floor: 0.75,
     payRound: 5,          // CR
     base: 1.35,
+    // `rest`: a station that sent one of its own jobs offers the next this long after, on the pilot's clock (src/contracts.js offersAt), so
+    // the snake is filled at several stations, never at one (SX, 2026-12-12: «как минимум ... 5-минутный тайм-аут на взятие грузов с
+    // индивидуальной станции ... взять со станции только 1 груз»). The story's freights are no station's offers and neither rest nor wait.
+    rest: 300,            // s
     // The freight rule (src/contracts.js freightReward): `fixed` CR plus `perU` CR a u of the straight way between the stations, times the
     // cargo's share and a contract's own. 30 + 9.2 a thousand u until the world grew twice as wide (chat SC, 2026-10-04); then SX: the pay
     // a u up so the money keeps pace with the longer ways (his answer 2: the first restoration near 20 minutes, the cautious novice

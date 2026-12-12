@@ -51,7 +51,7 @@ import { SPECIAL_ID, specialPose } from '../../src/specials.js';
 import { floatPose, floatPhases } from '../../src/float.js';
 import { CONFIG } from '../../src/config.js';
 import { PESTER_ID, pesterHere } from '../../src/pester.js';
-import { clamp, easeOut, dimToContrast, contrastOnBlack, mixHex } from '../../src/util.js';
+import { clamp, easeOut, smoothstep, dimToContrast, contrastOnBlack, mixHex, px } from '../../src/util.js';
 import { withAlpha } from '../../src/hover.js';
 import { drawStationShot } from './windows.js';
 import { glyphsNow } from './world-art.js';
@@ -60,18 +60,22 @@ import { KEYCAP_PAD } from './ui-parts.js';
 import { Win, ORG, INK, SIZES, partLen, len } from './organism.js';
 import { tr } from '../../src/lang.js';
 import { talkEnded } from '../../src/stationTalk.js';
+import { PLATE, standingPlates, shipBox } from './context.js';
+import { frameInk, onFrame } from '../../src/frames.js';
+import { overlaps } from '../../src/interface.js';
 
 // `pace` the world's speed while the line stands, reached in `in` s and left in `out` s (page time); `veil` the black over the frame at its
 // darkest; `under` px from the ship's middle (the camera's, r.cy) to the window's top; `floor` px kept clear over the cockpit.
 // `width` the window (the ladder's S); `shot` the speaker's picture's square at most (INFO's), as much of it as the room under the ship leaves, `shotLeast`
-// at least; `show` how far the beat has come in when its window starts to come, `drop` the px it comes from above (the pause's).
+// at least; `show` how far the beat has come in when its window starts to come, `drop` the px it comes from above (the pause's); begun by TALK
+// in an object's window, it grows out of that window instead, over the first `grow` of the beat's coming, its words coming in over the rest.
 // The script: a line stands `read` s and a second each `cps` characters before the next comes, the pilot's action `act` s; a line comes in
 // over `fresh` s; a line wraps to `wrap` rows at most; a conversation is kept `keep` s of page time after its last word, `threads` of them at
 // most. `talk` the row the object's window offers to begin it. `names` the grays of who speaks, names and words alike: the lightest the
 // window's text, YOU's `you` as contrast on black, the others between, a step a speaker; `lone` the share of its white a lone speaker's
 // name is drawn at, its words white (SX, 2026-10-23: «если там только один персонаж говорит, то у нас белым его ник написан. Пусть он
 // сразу будет написан как минимум белый с 70%. А то очень сложно различить»).
-export const BEAT = Object.freeze({ pace: 0.2, in: 0.3, out: 0.3, veil: 0.72, width: SIZES.S[0], shot: 200, shotLeast: 120, show: 0.35, drop: 12, under: 48, floor: 8,
+export const BEAT = Object.freeze({ pace: 0.2, in: 0.3, out: 0.3, veil: 0.72, width: SIZES.S[0], shot: 200, shotLeast: 120, show: 0.35, drop: 12, under: 48, floor: 8, grow: 0.8,
   read: 0.6, cps: 27, act: 0.5, fresh: 0.25, wrap: 8, keep: 900, threads: 24, talk: 'TALK', names: Object.freeze({ you: 4.5, lone: 0.7 }) });
 // The gray of the `i`-th of `n` voices in a talk, YOU the last: from the window's white down to YOU's, the steps even in lightness (CIE L*), so
 // each reads as far from the next (SX, 2026-10-22: «их строчки тоже подписаны этим оттенком»; «достаточно различными друг с другом»; a step even in
@@ -170,7 +174,7 @@ export function createTalkBeat(game) {
   // `opened`: the conversation the pilot began (TALK) by the object the ship is at, until the ship leaves it or LATER puts it away; `call`
   // the world's call standing, `callDone` the last one LATER put away.
   const S = { key: null, target: null, dismissed: null, level: 0, carry: 0, last: null, forId: null, shot: null, scripts: new Map(), opened: null,
-    call: null, callDone: null };
+    call: null, callDone: null, box: null, from: null };   // `from`: the object's window TALK was pressed in; `box`: the window as last drawn
   const pageTime = () => performance.now() / 1000;
 
   // A conversation's script, made the first time it is met (and the oldest let go past `threads`, or past `keep` s unheard).
@@ -215,7 +219,7 @@ export function createTalkBeat(game) {
     if (stands) { if (S.key !== k && !S.level) S.shot = { u: Math.random(), v: Math.random() }; S.key = k; S.target = t; absorb(t, now); } else S.key = null;
     const goal = S.key ? 1 : 0, rate = 1 / (goal ? BEAT.in : BEAT.out);
     S.level = goal > S.level ? Math.min(goal, S.level + dt * rate) : Math.max(goal, S.level - dt * rate);
-    if (!S.level) { S.target = null; S.carry = 0; }
+    if (!S.level) { S.target = null; S.carry = 0; S.from = null; }
   }
   const shown = () => S.level > 0 && !!S.target;
   const standing = () => !!S.key;
@@ -241,7 +245,8 @@ export function createTalkBeat(game) {
   const plate = (t) => (asks(t) ? { ...t, talk: null, actions: [{ label: BEAT.talk, tone: talkTone(t), run: () => {} }, ...kept(t).map(({ a }) => a)] }
     : t?.talk?.quiet && S.opened !== threadOf(t) ? { ...t, talk: null } : t);
   // TALK: the conversation begun, its window standing at once (wherever the ship is in the menu's reach).
-  function open(t) { S.opened = threadOf(t); S.dismissed = null; }
+  // Its window grows out of the object's window it was pressed in (`from`, labs/graphics/context.js standingPlates), where that one stands.
+  function open(t) { S.opened = threadOf(t); S.dismissed = null; S.from = standingPlates().find((p) => p.id === t?.id)?.box ?? null; }
   // Whatever of a conversation is still to come, said now.
   function sayAll(s, now) { for (const e of s.entries) if (e.at > now) e.at = now; }
   // Row `i` of the window the pilot sees, pressed (the router's keys and clicks): TALK on a menu that asks, or a row it keeps; else the menu's
@@ -296,13 +301,23 @@ export function createTalkBeat(game) {
   // the right, both white. The script at the left, the speaker's picture at the right in a square, frameless; the answers at the body's foot, `C`
   // over the foot's rule and two `C` under the words at least (SX, 2026-10-21: «кнопка ответа вообще во всех таких окнах должна привязываться к
   // низу»; 2026-10-16: «Двойной, тройной, четверной отступ»); a quest's answer its keycap in the quest's ink. The foot: ESC LATER. It comes in
-  // as the pause's window does, out of a fade and a few px from above, once the veil is down. Returns the window's box, or null.
-  function draw(r, now = pageTime()) {
+  // as the pause's window does, out of a fade and a few px from above, once the veil is down; begun by TALK in its object's window, it grows out
+  // of that window instead, its top left corner from that one's, its frame alone, and its words come in once it stands (SX, 2026-12-12: «давай
+  // вот этот диалог будет открываться как бы из левого верхнего угла маленькой таблички, которая ей предшествует ... позиционируется своим
+  // левым верхним углом, начиная от левого верхнего угла таблички, когда мы нажали типа цифру»; of the two ways asked, «Вырастает и уезжает
+  // вниз»). It stands in the screen's bottom third, its foot on the floor of the room the page gives the windows (`area`: rim-marks.js
+  // playArea, MODERN's own), across the screen's middle, beside the ship where it would cover it (SX, 2026-12-12: «диалоговые окна ... в нижней
+  // трети экрана ... чтобы они не закрывали картинку там или станцию, и наш самолетик пришвартованный. Хочется, чтобы они на экране
+  // оставались»); under the ship until then. Returns the window's box, or null.
+  function draw(r, now = pageTime(), { area = null } = {}) {
+    S.box = null;
     if (!shown()) return null;
-    const t = S.target, k = easeOut(S.level);
+    const t = S.target, k = easeOut(S.level), from = S.from;
     r.fill(0, 0, r.width, r.height, ROLES.backing, BEAT.veil * k);
-    if (k < BEAT.show) return null;
-    const come = clamp((k - BEAT.show) / (1 - BEAT.show), 0, 1), paint = picture(t);
+    if (!from && k < BEAT.show) return null;
+    // (Grown over the first `grow` of the beat's `in` s; its words over the rest.)
+    const grow = from ? clamp(S.level / BEAT.grow, 0, 1) : 1;
+    const come = from ? clamp((S.level - BEAT.grow) / (1 - BEAT.grow), 0, 1) : clamp((k - BEAT.show) / (1 - BEAT.show), 0, 1), paint = picture(t);
     const tones = rowTones(world, t), tone = tones[0] ?? null;
     const hand = t.actions.some((a) => /^HAND IN/.test(a.label));
     const kind = hand ? KIND.done : tone === 'story' || !tone ? KIND.story : KIND.offer;
@@ -338,9 +353,14 @@ export function createTalkBeat(game) {
     const n = rows.length, answersH = n ? (n - 1) * ORG.row + (rows[n - 1].key ? win.keyH : win.keyTop + win.cap) : 0;
     win.fit(Math.max(paint ? p.y(0) + side : 0, p.yb(Math.max(0, lines.length - 1)) + 2 * ORG.C + answersH));
     const kRows = p.kAfter(win.footRule - ORG.C - answersH, win.keyTop);
-    const y = Math.round(Math.min(r.cy + BEAT.under, r.cockpit.y - BEAT.floor - win.h));
-    const lift = (1 - come) * BEAT.drop;
-    win.place(() => ({ x: Math.round(r.width / 2 - win.w / 2), y: Math.max(r.view.y, y) - lift }));
+    const to = standAt(r, area, win.w, win.h);
+    // Growing: its frame alone, from the object's window's box to its own.
+    if (grow < 1) {
+      const e = smoothstep(grow), mix = (a, b) => a + (b - a) * e;      // (eased in and out: it is seen leaving the small window's corner)
+      return (S.box = sheetAt(r, { x: Math.round(mix(from.x, to.x)), y: Math.round(mix(from.y, to.y)), w: Math.round(mix(from.w, to.w)), h: Math.round(mix(from.h, to.h)) }));
+    }
+    const lift = from ? 0 : (1 - come) * BEAT.drop;
+    win.place(() => ({ x: to.x, y: to.y - lift }));
     const body = () => {
       win.sheet();
       win.head([[kind, INK.text]], { meta: [{ runs: [[placeOf(world, t), INK.text]] }] });
@@ -371,7 +391,27 @@ export function createTalkBeat(game) {
       win.foot([{ key: 'ESC', words: 'LATER', id: 'key:later' }]);
     };
     if (come >= 1) body(); else unnoted(() => withAlpha(r.ctx, come, body));
-    return win.box;
+    return (S.box = win.box);
+  }
+
+  // Where its window stands, `w` x `h`: its foot PLATE.margin over the room's floor (`area`, else the view's), across the screen's middle, whole in
+  // the room; where that would cover the ship, beside it if there is room.
+  function standAt(r, area, w, h) {
+    const m = PLATE.margin, room = area ? { x: area.x0, y: area.y0, w: area.x1 - area.x0, h: area.y1 - area.y0 } : r.view;
+    const inX = (x) => clamp(x, room.x + m, Math.max(room.x + m, room.x + room.w - m - w));
+    let b = { x: inX(r.width / 2 - w / 2), y: Math.max(room.y + m, room.y + room.h - m - h), w, h };
+    const hull = world.ship && world.project ? shipBox(r, world) : null;
+    if (hull && overlaps(b, hull, PLATE.clear)) {
+      const beside = [hull.x - PLATE.gap - w, hull.x + hull.w + PLATE.gap].map((x) => ({ ...b, x: inX(x) })).filter((q) => !overlaps(q, hull, PLATE.clear));
+      if (beside.length) b = beside.reduce((p, q) => (Math.abs(q.x - b.x) < Math.abs(p.x - b.x) ? q : p));
+    }
+    return { ...b, x: Math.round(b.x), y: Math.max(r.view.y, Math.round(b.y)) };
+  }
+  // A window's sheet alone at `box`: the black and its frame, as the organism's window draws them (labs/graphics/organism.js Win.sheet).
+  function sheetAt(r, box) {
+    r.fill(box.x, box.y, box.w, box.h, ROLES.backing);
+    onFrame(() => { const ctx = r.ctx; ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = frameInk('frame'); ctx.beginPath(); ctx.rect(px(box.x), px(box.y), box.w - 1, box.h - 1); ctx.stroke(); ctx.restore(); });
+    return box;
   }
 
   // LATER: the beat standing goes until TALK is pressed again (Escape and 0, labs/graphics/input-router.js; its menu, a berth's among them,

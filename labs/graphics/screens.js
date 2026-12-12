@@ -26,6 +26,8 @@ import { SOUVENIR_LORE } from './souvenir-lore.js';
 import { inBox } from '../../src/util.js';
 import { drawTabsWindow } from './tabs-window.js';
 import { drawFinaleWindow } from './finale-window.js';
+import { drawStartWindow, START_WINDOW, START_PLACES } from './start-window.js';
+import { hintReach } from './skill-hint.js';
 import { createRoomScreen } from './garage-room.js';
 import { createMap, openMap, closeMap, drawMap, mapPoint, mapClick, mapMove, mapStep, mapFit, FLAGS } from './map-screen.js';
 import { measure, noteDuring, noteAction } from './clicks.js';
@@ -106,6 +108,34 @@ export function createScreens(game) {
     if (!open.finale) return;
     sound.play('panelClose');
     open.finale = false;
+  }
+  // The job said at a new pilot's start (labs/graphics/start-window.js, at the opening's `openingBrief`): it stands over the flight and takes
+  // none of its keys (not one of POPUPS), until Enter, a click on it, the repair at A, or the ship gone START_WINDOW.away u from where it
+  // stood. `label` A's name while it stands; `from` the ship's place then. The lab's `?start=W1..W4` stands it elsewhere.
+  const startUI = { label: null, from: null, place: START_PLACES[String(game.pageParams?.get?.('start') ?? '').toUpperCase()]?.code ?? START_WINDOW.place };
+  function openStart(label) {
+    if (startUI.label === label) return;
+    startUI.label = label;
+    startUI.from = { x: world.ship.x, y: world.ship.y, sectorId: world.sector.id };
+    sound.play('panelOpen');
+  }
+  // Closed (true), or nothing standing (false).
+  function closeStart(play = true) {
+    if (!startUI.label) return false;
+    startUI.label = null;
+    if (play) sound.play('panelClose');
+    return true;
+  }
+  // Drawn over the flight when no screen stands, over the quest list `quests` as drawn this frame; gone once the ship has flown off (another
+  // sector is off too).
+  function drawStart(quests = null) {
+    if (!startUI.label) return null;
+    const f = startUI.from, ship = world.ship;
+    if (f.sectorId !== world.sector.id || Math.hypot(ship.x - f.x, ship.y - f.y) > START_WINDOW.away) { closeStart(); return null; }
+    if (anyScreen()) return null;
+    const at = { x: world.projectX(renderer, ship.x), y: world.projectY(renderer, ship.y) };
+    return drawStartWindow(renderer, startUI.label, { ship: at, reach: hintReach(renderer, ship) + 2 * renderer.cellH, quests, place: startUI.place,
+      onClose: () => closeStart() });
   }
   // Whether a screen (the controls list, the card, a composer, the hangar, INFO, the room, the map, the two-tabs window) stands over
   // the flight: any entry of POPUPS shown.
@@ -648,8 +678,8 @@ export function createScreens(game) {
     return anyScreen();
   }
 
-  return { open, pilotUI, signUI, hangarUI, stationUI, tabsUI, helpUI, room, map, tabLocked, anyScreen, openTabs, tabsClear, closeTabs,
-    openHelp, closeHelp, stepHelpPage, openFinale, closeFinale, openPilot, closePilot, openSign, closeSign, openHangar, closeHangar, hangarMessage, openStationInfo,
+  return { open, pilotUI, signUI, hangarUI, stationUI, tabsUI, helpUI, startUI, room, map, tabLocked, anyScreen, openTabs, tabsClear, closeTabs,
+    openHelp, closeHelp, stepHelpPage, openFinale, closeFinale, openStart, closeStart, drawStart, openPilot, closePilot, openSign, closeSign, openHangar, closeHangar, hangarMessage, openStationInfo,
     closeStationInfo, openGarageRoom, leaveGarageRoom, settleGarageRoom, openMapScreen, closeMapScreen, openCardOn, finishRename,
     pilotKeys, hangarKeys, stationKeys, signKeys, mapKeys, roomKeys, openKeys, tabsKeys, screenKeys, stepMessages, drawPopups, pointerHint,
     onCardLine, click };

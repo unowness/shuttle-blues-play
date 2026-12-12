@@ -132,14 +132,15 @@ export const EVENTS = Object.freeze({
   raidLost: E('label sectorLabel ruin stationId cost costText sectorId', 'raid'),
   ruinCleared: E('stationId label sectorId x y', 'raid'),
   // The opening chapter (src/opening.js): a stage passed (saved: the record moved), a line of A's or B's people on the radio, the
-  // braking practice done, the locator and the map fitted or the shelf fitted at B (`what`), SCOOTY JR. handed back and the pilot in
-  // their own shuttle.
+  // braking practice done, the locator and the map fitted or the shelf fitted at B (`what`), the job said in the start's window (A's
+  // `label`), the shuttle repaired at A.
   openingStage: E('stage from', 'opening'),
   openingCall: E('who line'),
   openingPractice: E('what'),
   openingNote: E('title line'),
+  openingBrief: E('stationId label'),
   openingFitted: E('what stationId label owned cost', 'opening'),
-  loanerReturned: E('stationId label shipId', 'ship'),
+  shuttleRepaired: E('stationId label', 'ship'),
   // Quests (src/quests.js and its kinds) and the radio.
   questOffered: E('questId kind'),
   guideHeard: E('step line'),

@@ -356,6 +356,10 @@ const waiting = new Map();
 let over = false;
 // Whether the ship, up in a jump, is drawn over a window this frame (the page draws it again over the window: main.js).
 export const shipOverPlate = () => over;
+// The windows standing, each { id, box } as last drawn: where a talk's window comes out of (labs/graphics/talk-beat.js), the checks, the tools.
+export const standingPlates = () => [...shown.keys()].map((id) => ({ id, box: plates.get(id)?.box ?? null })).filter((p) => p.box);
+// The ship's hull on the screen as the windows keep off it (hullBox), for a talk's window.
+export const shipBox = (r, world) => hullBox(r, world).box;
 
 // The game's windows: the one about `target` (the chosen object whose menu is open, or null) comes and stays while the ship stands, the
 // one before it goes. `hover`: the window of what the pointer is over (labs/graphics/world-pointer.js pointedMenu; SX, 2026-10-04:

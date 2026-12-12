@@ -14,16 +14,17 @@
 // s наверху a d слева и справа, потом они затухают, когда узер все кнопки нажал и мы показываем space тормоз q e прыжок ... Когда корабль
 // забрали показываем shift стрельба, q -> e трюк»; «после того как показали управление самокатом давай покажем V видео шейдеры»; «когда по
 // скутеру все показал покажи хоткей для контроля»; «m карта, p карточка пилота, когда первое слово подобрали пишлем рядом с кораблем L
-// оставить письмо»):
+// оставить письмо»). Since 2026-12-12 the first flight is the pilot's own shuttle, damaged, nose up (src/opening.js `service`; SX: «Сразу из
+// своего гаража вылетаешь на шаттле»), and what was said once the scooter was handed back is said once the shuttle is repaired at A:
 //
-//   MOVE   the first flight in SCOOTY JR. (KEYS + CLICKS): W under the ship, S over it, A and D left and right   each key pressed once
+//   MOVE   the first flight (KEYS + CLICKS): W over the ship, S under it, A and D left and right               each key pressed once
 //   RIDE   the first flight's words said: SPACE BRAKE  Q E JUMP  HOLD TO STAY UP                               the brake held, the take-off, held up
 //   VIEW   RIDE said: V SHADERS  ? CONTROLS                                                                    the filter changed, the list opened
-//   ARMS   the pilot's own shuttle boarded: SHIFT FIRE  Q → E TRICK                                           a shot, a figure begun
+//   ARMS   the pilot's shuttle repaired at A: SHIFT FIRE  Q → E TRICK                                         a shot, a figure begun
 //   NAV    the locator and the map fitted: M MAP  P PILOT CARD                                                 the map, the card opened
 //   SIGN   the first word found beyond the starters: L LEAVE A SIGN                                           the composer opened
 //
-// The lines after the loaner (ARMS, NAV, SIGN) come only in a calm stretch, one at a time with a pause between (SX, 2026-10-16: «чуть
+// The lines after the first leg (ARMS, NAV, SIGN) come only in a calm stretch, one at a time with a pause between (SX, 2026-10-16: «чуть
 // помедленнее, постепенно в спокойные моменты. Не в моменты боя, да, не в моменты даже доставки ... с какими-то паузами не подряд ... я не
 // заметил, когда подсказывают карту, не заметил, когда подсказывают, как карточку пилота открыть»): no fight on (src/audio.js inFight) and no
 // pirate within HINT.clear u, no cargo carried or job running, nothing selected, for HINT.pause s with no hint standing. A calm line that
@@ -32,7 +33,7 @@
 // In MOUSE + HOTKEYS the first flight is the two it was (the keys do not fly there): THRUST, the pointer's words, then STEER. The moments
 // any pilot meets, the tutorial's skills among them for a pilot who never had it (a veteran's world, a skipped chapter):
 //
-//   THRUST the first flight in MOUSE + HOTKEYS: the loaner out of HOME, the opening's first stage           the thrust held
+//   THRUST the first flight in MOUSE + HOTKEYS: the opening's first leg, out of HOME                        the thrust held
 //   STEER  the first flight in MOUSE + HOTKEYS, once the thrust is said: the turn (no reverse there)       the turn
 //   BRAKE  a heavy hit ahead is said (IMPACT over the lever, src/hitWarning.js)            the brake held on the ground
 //   FIRE   a pirate within the gun's reach, for a hull that has a gun                       the fire key (a hull that fires)
@@ -57,7 +58,7 @@ import { CONFIG } from './config.js';
 import { SKILL_IDS } from './pilot.js';
 import { driftPreset } from './drift.js';
 import { trickPreset, hangOf, lateZones, airZones } from './trick.js';
-import { openingTeaches, openingStage, loanerOut, STAGES } from './opening.js';
+import { openingTeaches, openingStage, shuttleDamaged, STAGES } from './opening.js';
 import { WORDS } from './progression.js';
 import { skillWay, codesOf, DEFAULT_SCHEME } from './controls.js';
 import { hypot2 } from './util.js';
@@ -72,7 +73,7 @@ const part = (skill, way, verb, deed = way, more = null) => Object.freeze({ skil
 const note = (skill, words, deed) => part(skill, 'none', words, deed, { quiet: true });
 const line = (parts, more = null) => Object.freeze({ parts: Object.freeze(parts), cross: false, life: null, ...more });
 export const HINTS = Object.freeze({
-  // The four round the ship, in the cross's order (labs/graphics/skill-hint.js CROSS): W under, S over, A left, D right. No seconds: it goes
+  // The four round the ship, in the cross's order (labs/graphics/skill-hint.js CROSS): W over, S under, A left, D right. No seconds: it goes
   // when the four have been pressed, or with the first flight.
   move: line([part('thrust', 'thrust', ''), part('steer', 'back', '', 'retro'), part('steer', 'left', ''), part('steer', 'right', '')],
     { cross: true, life: Infinity }),
@@ -96,20 +97,20 @@ export const HINTS = Object.freeze({
 // `pause` s of calm with no hint standing before a calm line comes, `clear` u no pirate is within for the calm (CALM).
 // `held` s up with the jump's key still held (or a shorter hang's most): HOLD TO STAY UP answered.
 export const HINT = Object.freeze({ life: 45, hold: 1, fade: 0.25, done: 0.3, pause: 12, clear: 3000, held: 0.5 });
-// The lines that wait for a calm stretch: the tutorial's after the loaner.
+// The lines that wait for a calm stretch: the tutorial's after the first leg.
 export const CALM = Object.freeze(['arms', 'nav', 'sign']);
 // Which moment wins when two are on in one frame, and which a standing hint yields to: the jump's figure is on while the ship is up, the heavy
 // hit ahead is the nearest danger; then the tutorial in its order, the first flight first; the moments of a pilot without it last.
 export const ORDER = Object.freeze(['trick', 'brake', 'move', 'thrust', 'steer', 'ride', 'view', 'arms', 'nav', 'sign', 'fire', 'drift', 'jump']);
 // The first flight's (SX, 2026-10-09: «первая подсказка по управлению кораблю должна быть, когда ты появляешься в скутере. Тогда уже должна
 // быть информация, что W чтобы ехать вперед, как только пользователь поехал вперед, должна быть подсказка типа АД, чтобы рулить, С, чтобы
-// назад»): said only in the opening's first stage, the loaner out of HOME; a pilot past it is never told them (a save from before them, a
+// назад»): said only in the opening's first stage, the first leg out of HOME; a pilot past it is never told them (a save from before them, a
 // veteran's world), and they do not keep the step running for him.
 export const FIRST_FLIGHT = Object.freeze(['thrust', 'steer']);
 // The tutorial's own skills (src/pilot.js SKILL_IDS): said only to a new pilot, the chapter running (any stage, its rest too: the first word
 // may come after it).
 export const TUTORIAL = Object.freeze(['display', 'help', 'map', 'card', 'sign']);
-const firstFlight = (world) => openingStage(world) === 'loaner';
+const firstFlight = (world) => openingStage(world) === 'service';
 const newPilot = (world) => openingStage(world) !== null;
 // Whether a skill may still be said to this pilot.
 function unsaid(world, skill) {
@@ -216,7 +217,7 @@ function momentOf(id, h, world, a) {
     // The first flight's words said, or the first flight past without them.
     case 'ride': return newPilot(world) && (!firstFlight(world) || world.pilot.taught.has('thrust') && world.pilot.taught.has('steer'));
     case 'view': return newPilot(world) && sayableParts(world, 'ride', a.scheme) === 0 && momentOf('ride', h, world, a);
-    case 'arms': return newPilot(world) && !loanerOut(world) && h.calm >= HINT.pause;
+    case 'arms': return newPilot(world) && !shuttleDamaged(world) && h.calm >= HINT.pause;
     case 'nav': return newPilot(world) && navFitted(world) && h.calm >= HINT.pause;
     case 'sign': return newPilot(world) && wordFound(world) && h.calm >= HINT.pause;
     case 'brake': return !!a.warning;

@@ -109,12 +109,20 @@ function inCone(p) {
   return down >= CONFIG.home.bay.top - 1e-6 && Math.abs(p.x - B.x) <= bayHalf(down) + 1e-6;
 }
 
-// Where a new game's ship stands: at rest in the bay, below the berth's mouth on its axis, its nose away from the mouth, down the
-// screen, so the first push flies the scooter out and on (SX, 2026-10-09: «пусть он как бы будет повернут сразу кабиной вниз ...
-// чтобы пользователь нажимая букву w летел вперед на нем»; nose to the mouth until then).
-export function startPose(station) {
+// A place at rest in the bay, below the berth's mouth on its axis (`CONFIG.home.bay.start` rows under the berth), nose away from the mouth:
+// where DOCK is offered at once. A new game started here until 2026-12-12.
+export function bayPose(station) {
   const B = berthOf(), at = boardToWorld(station, B.x, B.y + CONFIG.home.bay.start);
   return { x: at.x, y: at.y, angle: Math.PI / 2 + (station.angle || 0) };
+}
+// Where a new game's ship stands (SX, 2026-12-12: «Нам надо, чтобы мы были при старте игры рядом с домом ... чтобы он был в правом верхнем углу
+// дом. Но самолетик должен смотреть как бы наверх. То есть, да, чтобы пользователь, когда начал лететь, он нажал сразу W и полетел вперед»):
+// at rest `CONFIG.home.start` u from the garage's middle (down and to the left of it, unturned by its float), nose up the screen, so HOME stands
+// in the screen's upper right and the first W flies the ship up past the greenhouse's side. Out of the garage's menu reach: its window does
+// not stand over the start's. Until then it stood in the bay (bayPose), nose down the screen (SX, 2026-10-09, for the scooter).
+export function startPose(station) {
+  const [dx, dy] = CONFIG.home.start;
+  return { x: station.x + dx, y: station.y + dy, angle: -Math.PI / 2 };
 }
 
 // ---------------------------------------------------------------------------------------------- the timeline

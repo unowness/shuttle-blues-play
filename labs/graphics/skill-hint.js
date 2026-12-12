@@ -15,7 +15,9 @@
 // on. A way with a join (the trick from the ground) has its mark where a cap's letter would stand between its two caps: [Q] → [E].
 //
 // The first flight's cross (SX, 2026-10-16: «w внизу, s наверху a d слева и справа»): the four caps alone round the ship, on the screen's axes
-// (the camera never turns), each its stroke as far off the ship's middle as the line's first cap is: W under, S over, A left, D right. A part
+// (the camera never turns): W over, S under, A left, D right, each its stroke the hull's reach and a pad's air (CROSS_AIR) off the ship's
+// middle (SX, 2026-12-12: «на 40% ближе к кораблю, чем сейчас ... далековато они»: a step's air until then, as the lines stand; measured at the
+// first frame nose up, MODERN's air to the caps 32-35 px then, 18-21 now, and the hull's reach keeps them clear however it turns). A part
 // answered dims to HINT.done over HINT.fade while the rest of its line stands («затухают, когда узер все кнопки нажал»).
 import { ROLES } from '../../src/roles.js';
 import { UI } from '../../src/uiGrid.js';
@@ -30,12 +32,17 @@ import { tr } from '../../src/lang.js';
 const W = ROLES.textPrimary;
 // A cap on the sky is a legend, not a button: it answers no click (clicks.js unnoted), and its letter stands in its cap (no shadow).
 const CAP = { reach: 0, ink: W, cap: ROLES.structure };
-// The cross's four, by the move line's parts (src/skillHints.js HINTS.move): the side of the ship each stands on, x and y on the screen.
-export const CROSS = Object.freeze([[0, 1], [0, -1], [-1, 0], [1, 0]]);
+// The cross's four, by the move line's parts (src/skillHints.js HINTS.move): the side of the ship each stands on, x and y on the screen. W
+// over the ship and S under it since the first flight starts nose up (2026-12-12, src/home.js startPose); under and over until then, when it
+// started nose down.
+export const CROSS = Object.freeze([[0, -1], [0, 1], [-1, 0], [1, 0]]);
 // The air between the hull's reach and the hint, in cells: a step.
 export const AIR = UI.line.cols;
 // How far off the ship's middle a hint's nearest stroke stands, px: the hull's reach as the camera draws it (its zoom, src/zoom.js) and the air.
 export const hintReach = (r, ship) => ship.radius * (r.zoom ?? 1) + AIR * r.cellW;
+// The cross's: the hull's reach and a pad.
+export const CROSS_AIR = UI.pad;
+export const crossReach = (r, ship) => ship.radius * (r.zoom ?? 1) + CROSS_AIR;
 
 // How much of itself the hint shows: in over HINT.fade s as it comes, out as it goes (`s.out`), whole when it stands; whole always for
 // reduced motion (the fade is none then, src/skillHints.js stepSkillHints).
@@ -94,7 +101,7 @@ export function drawSkillHint(r, world, s, { scheme, reducedMotion = false } = {
   const alpha = hintAlpha(s, reducedMotion);
   if (alpha <= 0.01) return null;
   const ship = world.ship, at = world.project(r, ship.x, ship.y), words = hintWords(s, scheme), line = HINTS[s.id], R = hintReach(r, ship);
-  if (line.cross) return drawCross(r, s, words, at, R, alpha, reducedMotion);
+  if (line.cross) return drawCross(r, s, words, at, crossReach(r, ship), alpha, reducedMotion);
   let rows = 0;
   for (let i = 0; i < line.parts.length; i++) if (partShown(s, i)) rows++;
   const left = Math.round(at.x + R), top = Math.round(at.y - r.cellH / 2 - ((rows - 1) * UI.row) / 2);

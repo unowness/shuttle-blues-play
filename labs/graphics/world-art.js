@@ -12,6 +12,7 @@ import { keptDraw } from '../../src/grade.js';
 import { ROLES } from '../../src/roles.js';
 import { createShipMotion, stepShipMotion, drawShipMotion, glassDraws, bankDraws, wingFlip, WING_GLYPHS, MOTION_INKS } from './ship-motion.js';
 import { scrambledPlaces, slotOfCell } from './ship-scramble.js';
+import { stepBrokenSmoke, drawBrokenSmoke } from './broken-ship.js';
 import { BLOCK_TONES, planetTones, ROCK_EDGE, ROCK_INKS, ROCK_LIT, ROCK_SHADE, SHADE_GAP, ROCK_RELIEF } from './art-tones.js';
 import { stationLook, stationCells, lookOrigin, LOOK_SCALE, MAX_CELLS } from './station-art.js';
 import { cargoArt } from './cargo-art.js';
@@ -398,7 +399,8 @@ export function shipAlpha(invuln, { docked = false, reducedMotion = false } = {}
 // `brake`, src/asciiModel.js brakeFrame) is drawn in it. Its side of a turn darkens from the nose back, each row's outermost glyph
 // (ship-motion.js bankDraws), and in reverse its wings take their brake pose (wingFlip).
 // `options.scramble`: the ship back from a wreck, mixed ({ plan, u }, labs/graphics/ship-scramble.js): each cell drawn at its piece's place,
-// whole and steady (no blink) while it is.
+// whole and steady (no blink) while it is; or the first leg's damaged shuttle (labs/graphics/broken-ship.js), its pieces also turned by the
+// plan's `turn`.
 // The canopy is not drawn from below (SX, 2026-10-17: «ты сделал прозрачную кабинку ... сделай лучше, чтобы ее не было, когда он
 // переворачивается»); it was a hatch of straight corners since 2026-10-16, the rocks' ░ before.
 // An ink `k` of the way toward black (the belly's), made once an ink and a share.
@@ -436,7 +438,8 @@ export const drawPilotShip = keptDraw(function drawPilotShip(r, ship, sx, sy, mo
     const wing = WING_GLYPHS.has(c.ch);
     const ch = wing && pose !== model.brakeFrame ? wingFlip(motion, model, c) : c.ch;
     const draws = bankDraws(motion, cells, c, base) ?? glassDraws(motion, c, base, inks);
-    for (const d of draws) r.glyphRot(ch, x, y, a, d.ink, cellAlpha * d.alpha, model.scale);
+    const turn = slot >= 0 && mix.plan.turn ? mix.plan.turn[slot] : 0;
+    for (const d of draws) r.glyphRot(ch, x, y, a + turn, d.ink, cellAlpha * d.alpha, model.scale);
   }
   drawShipMotion(r, motion, model, sx, sy, a, model.scale, inks, model.baseScale ?? model.scale);
 });
@@ -1046,6 +1049,9 @@ export function createWorldPresentation(world, settings) {
       thrust: flying && this.thrusting, retro: flying && this.retroing, turn: flying && !driven ? this.turnInput || 0 : 0,
       brake: flying && !driven && this.braking && speed > 30, speed,
     }, dt);
+    // The first leg's damaged shuttle smokes (labs/graphics/broken-ship.js), under the hull.
+    const smoke = api.shipSmoke;
+    if (smoke) { stepBrokenSmoke(smoke.state, this, now, smoke.style); drawBrokenSmoke(r, smoke.state, this, sx, sy, smoke.style); }
     const paint = (ship, x, y) => {
       const inks = flownShipInks(world, ship.thrusting || ship.retroing);
       drawPilotShip(r, ship, x, y, motion, inks.ink, inks.paint, { docked: !!world.docked, reducedMotion: api.reducedMotion, shade: api.shipShade,
@@ -1145,8 +1151,11 @@ export function createWorldPresentation(world, settings) {
     shipShade: 1,
     // Set by the page each frame: the brake held, as the scale reads it (a drawing's brake pose, drawPilotShip).
     shipBraking: false,
-    // Set by the page each frame: the ship back from a wreck, mixed (labs/graphics/respawn-fx.js scrambleOf), or null.
+    // Set by the page each frame: the ship back from a wreck, mixed (labs/graphics/respawn-fx.js scrambleOf), or the first leg's damaged
+    // shuttle (labs/graphics/broken-ship.js brokenMix), or null.
     shipScramble: null,
+    // Set by the page each frame: the damaged shuttle's smoke ({ state, style }, labs/graphics/broken-ship.js), or null.
+    shipSmoke: null,
     prepare() { world.asteroids.forEach(asteroid); world.pirates.forEach(pirate); },
     captureSprite(id, raw) { if (SPRITE_ART[id]) originals.set(id, structuredClone(raw)); },
     refresh() {

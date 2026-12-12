@@ -2,7 +2,7 @@
 // внимание что события сменяются, не хватает какого-то фокуса на происходящем ... ощущается ни как история, а как спидран»).
 //
 // What was wrong, measured on the chapter as built: its events came in bursts and each notice took the place of the one before in the
-// same frame. Boarding at A said YOUR SHUTTLE / RADIO REPAIRED and, in that frame, A's dispatch's call over it; the cache marked at B
+// same frame. Boarding at A said YOUR SHUTTLE / RADIO REPAIRED (the repair there since 2026-12-12) and, in that frame, A's dispatch's call over it; the cache marked at B
 // was a card that B's radio line replaced at once; a pilot quick in A's menu had the locator and the map fitted while the first call
 // still stood. And a panel given (the cockpit, the locator) simply was there the next frame.
 //
@@ -66,7 +66,8 @@ export function createOpeningFocus(game, variant = FOCUS_DEFAULT) {
     if (!running(world)) return null;
     switch (e.type) {
       case 'openingPractice': case 'openingCall': case 'openingNote': return { reveal: null };
-      case 'loanerReturned': return { reveal: 'cockpit' };
+      // (The pilot's cockpit stands from the first frame since 2026-12-12: the repair gives no panel.)
+      case 'shuttleRepaired': return { reveal: null };
       // The locator's column comes with the details, the shelf with its fitting at B (src/opening.js interfaceGiven).
       case 'openingFitted': return { reveal: e.what === 'shelf' ? 'shelf' : e.what === 'ruin' ? null : 'column' };
       case 'contractAccepted': return isOpeningJob(e.contractId) ? { reveal: null } : null;

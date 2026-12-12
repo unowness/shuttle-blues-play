@@ -179,8 +179,9 @@ export function restoreWorld(world, data) {
   // A cup of coffee still working goes on where it was (none in a save without one, or from before the coffee).
   world.coffee = Number.isFinite(data.coffee) ? clamp(data.coffee, 0, CONFIG.coffee.life) : 0;
   world.ship.boostTop = world.coffee > 0 ? CONFIG.coffee.top : 0;
-  // The opening chapter (src/opening.js, v17): a new pilot's still in SCOOTY JR. flies it again, its hull and tank its own.
-  restoreOpening(world, data.opening, { hull: data.hull, fuel: data.fuel });
+  // The opening chapter (src/opening.js, v17): a new pilot's still in the first leg flies the damaged shuttle again (one saved in SCOOTY JR.,
+  // before 2026-12-12, wakes in it too, its hull and tank as saved).
+  restoreOpening(world, data.opening);
   world.openingState = null;
   world.supportSaid = false;
   world.hullGrace = 0;

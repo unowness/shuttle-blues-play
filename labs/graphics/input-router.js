@@ -65,7 +65,8 @@ export function createInputRouter(game) {
     // covered the quests and the radio, and R or T folded it away, until the quests went to the other side from the locator, 2026-10-08:
     // it covers the shelf under the scope now, locator.js legendCovers.)
     const listTook = game.keyFocus?.questKeys(key) ?? false;
-    if (key('banner') && !listTook) game.notices.confirm();
+    // (Enter closes the start's window first, labs/graphics/start-window.js.)
+    if (key('banner') && !listTook && !screens.closeStart()) game.notices.confirm();
     // Escape is the pause's too (SX, 2026-10-02: «надо паузу кнопки escape»): under the pause it steps back from a page, then
     // plays on; in flight it pauses once nothing else it closes is open (the controls list, an object's menu; a berth's menu is
     // never closed, so docked it pauses).

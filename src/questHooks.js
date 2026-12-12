@@ -56,7 +56,7 @@ export function giveCursors(world) {
 // a station of theirs is restored (SX, 2026-10-23: «старому пилоту радио, как только починена хоть одна станция»; `questId` null then).
 // The side quests, the raids and the reference ships are the radio's, so an old pilot past every step of the radio line was offered no
 // quest at all and could never earn it: SX's own save, three stations restored and twenty minutes of nothing. Said once, as
-// `radioGiven`. A new pilot's comes with the shuttle (src/opening.js boardShuttle), so while the chapter runs no quest gives it.
+// `radioGiven`. A new pilot's comes with the shuttle (src/opening.js repairShuttle), so while the chapter runs no quest gives it.
 export function giveRadio(world) {
   const p = world.pilot;
   if (p.radio || openingStage(world) !== null) return;

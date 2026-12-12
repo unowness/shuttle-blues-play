@@ -541,11 +541,11 @@ export const EVENT_SOUNDS = {
   // The radio's line (src/guide.js): a step heard is the blip of a signal coming in; a step paid is the coins' sound.
   guideHeard: () => 'blip',
   // The opening chapter (src/opening.js): a line on the radio as the guide's is heard; the locator and the map fitted as a find marked;
-  // SCOOTY JR. handed back as a ship changed (its own shuttle's engine starting); the braking practice done, a blip.
+  // the shuttle repaired as a ship changed (its engine starting again); the braking practice done, a blip.
   openingCall: () => 'blip',
   openingPractice: () => 'blip',
   openingFitted: () => 'word',
-  loanerReturned: () => 'engineStart',
+  shuttleRepaired: () => 'engineStart',
   guidePaid: () => 'coins',
   // The first-dock support (src/starterSupport.js): the offer a signal coming in, the run done the same, the building the fanfare of a
   // station restored (what it adds to the construction is seen on the station).
@@ -554,6 +554,7 @@ export const EVENT_SOUNDS = {
 
 export const SILENT = {
   openingNote: 'a word of where the pilot is, with no voice (src/opening.js NOTES): the notch says it, nothing calls',
+  openingBrief: 'the start\'s window says the job, with the sound of a window opening (labs/graphics/start-window.js)',
   suitcaseAmbush: 'its squad comes with the pirates\' own sounds (piratesEngaged); the notch says the case is to be brought',
   coffeeWoreOff: 'a quiet end: the notch says it, and the ship flies as it always did (the cup had its sound, coffeeDrunk)',
   bossPattern: 'its warnings are its glyph cues, as a pirate\'s are; its shots and its escort keep their own sounds',

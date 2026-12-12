@@ -52,7 +52,7 @@ import { PILOT_HAIL_ID, greetCraft } from './greetings.js';
 import { emptyFlags } from './flags.js';
 import { candidates as menuCandidates, candidatesNear as menusNear, menuFor as menusFor, stationActions as menuStationActions } from './menus.js';
 import { updateSelection, runAction } from './selection.js';
-import { stepOpening, openingActions } from './opening.js';
+import { stepOpening, openingActions, damagedTop } from './opening.js';
 import { findPrice, cacheActions, openCache, giveLook, openLookCache } from './finds.js';
 import { refuelAction, refuel, coffeeAction, drinkCoffee, stepCoffee, repairAction, repairHull, patchAction, patchHull, brokenActions, breakStation,
   repairStation, wearStation } from './stationService.js';
@@ -460,8 +460,8 @@ export class World {
     // With the way into O-08 shut (src/secretHole.js secretWayOpen, 2026-10-19) no hole is rolled or put.
     if (!secretLure && secretWayOpen()) setSecretHole(this, rollSecretHole(this.rng('secret'), { sectors: secretHoleSectors(this.ledger) }), false);
     this.loadSector(sectorById(START_SECTOR), { announce: false });
-    // A new game starts at the home garage's berth (src/home.js): at rest in its bay, nose away from the mouth, not docked: the
-    // DOCK row of its menu is the first thing there is to do. Without a home, near the first station.
+    // A new game starts beside the home garage (src/home.js startPose), nose up, out of its menu's reach: since 2026-12-12 the first
+    // thing to do is fly (until then it was at rest in the bay, its DOCK row first). Without a home, near the first station.
     const home = homeStation(this), first = this.stations[0];
     if (home) this.placeAtHome(home);
     else this.placeShip(first
@@ -579,7 +579,7 @@ export class World {
     return true;
   }
 
-  // The ship at rest in the home garage's bay (src/home.js startPose), alive and blinking as a fresh spawn is.
+  // The ship at rest where a new game starts beside the home garage (src/home.js startPose), alive and blinking as a fresh spawn is.
   placeAtHome(station) {
     const s = this.ship, at = startPose(station);
     s.x = at.x; s.y = at.y; s.vx = 0; s.vy = 0;
@@ -652,6 +652,8 @@ export class World {
     this.ledger.clock += dt;
     // A cup of coffee wearing off (src/stationService.js stepCoffee), its boost on the ship's push and top meanwhile.
     stepCoffee(this, dt);
+    // The opening's damaged engine, its top held until A's service repairs it (src/opening.js damagedTop).
+    this.ship.capTop = damagedTop(this);
     if (this.ledger.stranded.size) returnLostCargo(this);
     const ship = this.ship;
 

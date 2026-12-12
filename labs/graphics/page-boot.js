@@ -92,7 +92,7 @@ export function createPageBoot(game, page, { saves, respawnFx, followPixelRatio,
     // Every ship's drawing, behind the title (src/hangar.js): the one flown is
     // applied, the others wait for the hangar. A hangar ship that fails to load
     // is only missing from the hangar, unless it is the one flown.
-    // SCOOTY JR. (src/loaner.js) too, the opening's loaner: the drawing a new pilot flies first.
+    // SCOOTY JR. (src/loaner.js) too, the opening's loaner until 2026-12-12 (a new pilot flies their own shuttle since).
     // The STANDARD's looks too (src/shipLooks.js): MODERN is the STANDARD's own file, the others are loaded beside it, and the one kept
     // in this browser is registered as the STANDARD's drawing; a look whose file fails is not offered, and one kept that failed, or that
     // this world has not opened (SCOOTY JR. in a new pilot's opening), is MODERN.

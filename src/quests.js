@@ -26,6 +26,7 @@ import { freightCandidates, freightWaited, noteFreight, restFreight, freightTake
 import { QUEST_LINES as QL } from './questLines.js';
 import { nextRuinId, nextRuinQuest } from './nextRuin.js';
 import { legTo } from './navigation.js';
+import { QUEST_INKS } from './roles.js';
 
 // The quests (SX, 2026-10-01, GARAGE_QUESTS_HANDOFF.md step 3: «Если пираты напали, это квест. Типа, если ты накопил денег
 // на новую краску, это может быть квест. Да, иногда это рандомный ... высветится. Зеленого цвета ... Главное, пока что это
@@ -486,8 +487,13 @@ export function endsQuest(world, e) {
 
 // A quest's words on its pointer (P3 KIND + CLOCK): its kind's word (RAID, HELP, PLANET ... or QUEST) and, when it has
 // one, its clock. The side quests name what they lead to: CACHE, SIGNAL, CARGO, PILOT, a ruin's own name (Codex's text pass QD01,
-// 2026-10-16); QUEST is left for a quest with no word of its own.
+// 2026-10-16); QUEST is left for a quest with no word of its own. Every quest in the story's purple (its tone's ink, QUEST_INKS: the story's
+// and the reference ships') says STORY instead, whatever it leads to (SX, 2026-12-12: «у фиолетовых меток давай писать story ... чтобы было
+// понятно, что эти квесты ведут к продвижению по истории ... а слева в квестах пусть она будет уже как бы ... нормально называться»): the
+// quests' list keeps its title.
+export const STORY_POINTER = 'STORY';
+export const storyPurple = (q) => QUEST_INKS[questTone(q)] === QUEST_INKS.story;
 export function questPointerLabel(q, clock) {
-  const word = q.pointer ?? (q.kind === 'raid' ? 'RAID' : 'QUEST');
+  const word = storyPurple(q) ? STORY_POINTER : q.pointer ?? (q.kind === 'raid' ? 'RAID' : 'QUEST');
   return q.ends != null ? `${word}  ${clockText(Math.ceil(Math.max(0, q.ends - clock)))}` : word;
 }

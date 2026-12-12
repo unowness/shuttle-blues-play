@@ -184,7 +184,7 @@ const MIGRATIONS = {
   // v21 (2026-10-05, SX: «Виджет радио появляется только когда тебе радио выдают с квестами»; «у нас радио вместе с шатлом выдается»):
   // the radio is the pilot's own (Pilot.radio, `pilot.radio`), given with the shuttle or by the next quest handed in. A v20 pilot whose
   // chapter runs and has boarded the shuttle (its stage `call` or later) had the radio working: owned. One whose chapter runs and is still
-  // in SCOOTY JR. had none yet, and gets it at BOARD MY SHUTTLE, as a new pilot does. A pilot with no running chapter (a veteran, a
+  // in SCOOTY JR. had none yet, and gets it at BOARD MY SHUTTLE (REPAIR MY SHUTTLE since 2026-12-12), as a new pilot does. A pilot with no running chapter (a veteran, a
   // skipped start) does not own it: SX's word, the old pilot earns it with the next quest. Nothing else changes.
   20: (data) => {
     const owned = V21_RADIO_STAGES.includes(obj(data.opening) && data.opening.status === 'active' ? data.opening.stage : null);

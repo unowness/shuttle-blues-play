@@ -312,10 +312,27 @@ export function deliveryPay(contract, elapsed, timing = timingNow()) {
 // Whether a contract's cargo is in the snake (a ledger of a check may be a plain object with `active` alone).
 export const isCarried = (ledger, id) => (ledger.carried ? ledger.carried.some((r) => r.id === id) : ledger.active?.id === id);
 
-// Contracts this station is currently offering: not already completed, not
+// Whether a contract is a station's own job: an authored one or a run (not another pilot's lost cargo, not the opening's freight).
+const OWN_JOBS = new Set(CONTRACTS.map((c) => c.id));
+const stationJob = (id) => OWN_JOBS.has(id) || (typeof id === 'string' && RUN.test(id));
+
+// Seconds before the station `stationId` offers a job again, 0 when it may now: it rests CONFIG.delivery.rest s on the pilot's clock
+// after it sent one (the ledger's `sent`; SX, 2026-12-12: «взять со станции только 1 груз ... через 5 минут ... там тоже может появиться
+// доставка»). A ledger of a check with no `sent` never rests.
+export function restLeft(ledger, stationId) {
+  const at = ledger.sent?.get?.(stationId);
+  return Number.isFinite(at) ? Math.max(0, CONFIG.delivery.rest - ((ledger.clock ?? 0) - at)) : 0;
+}
+
+// Contracts this station is currently offering: none while it rests (restLeft), else its jobs waiting (jobsAt).
+export function offersAt(stationId, ledger) {
+  return restLeft(ledger, stationId) > 0 ? [] : jobsAt(stationId, ledger);
+}
+
+// The jobs waiting at a station, whether or not it rests: not already completed, not
 // one already being carried, and not one whose cargo lies stranded in
 // space. That cargo is the contract now; the station has no second copy.
-export function offersAt(stationId, ledger) {
+function jobsAt(stationId, ledger) {
   // A ruin (src/ruins.js) offers nothing until it is restored, and nothing is sent to
   // one: an authored contract bound for a ruin waits, and runs go where stations work.
   // The pilot's home garage (src/home.js) is no part of the freight network: it offers nothing.
@@ -346,13 +363,13 @@ export function offersAt(stationId, ledger) {
   return run ? [run] : [];
 }
 
-// The authored contracts a station offers now (offersAt, so exactly the menus' ACCEPT rows), in the catalogue's order: what the map's
-// 04 CARGO lists and its stations' squares mark (SX's K2 on labs/graphics/sketches/last-cargo.html, 2026-10-14). One bound past a closed
-// border, carried, lying in space or sent by a ruin is not waiting at a station.
+// The authored contracts waiting at their stations (jobsAt, so the menus' ACCEPT rows once the station is not resting), in the catalogue's
+// order: what the map's 04 CARGO lists and its stations' squares mark (SX's K2 on labs/graphics/sketches/last-cargo.html, 2026-10-14). One
+// bound past a closed border, carried, lying in space or sent by a ruin is not waiting at a station; one at a station resting still is.
 export function authoredWaiting(ledger) {
   const offered = new Set();
   for (const from of new Set(CONTRACTS.filter((c) => !ledger.completed.has(c.id)).map((c) => c.from))) {
-    for (const c of offersAt(from, ledger)) offered.add(c.id);
+    for (const c of jobsAt(from, ledger)) offered.add(c.id);
   }
   return CONTRACTS.filter((c) => offered.has(c.id));
 }
@@ -390,6 +407,7 @@ export class Progress {
     this.carried = [];
     this.lead = null;
     this.clock = 0;              // seconds of flight, the pilot's own; saved
+    this.sent = new Map();       // station id -> this.clock when it last sent one of its own jobs (restLeft: it rests CONFIG.delivery.rest s)
     this.completed = new Set();  // contract ids paid out, ever
     this.credits = 0;
     this.stranded = new Map();   // contract id -> where its cargo was lost, and how
@@ -434,6 +452,11 @@ export class Progress {
     // Where TERRA stands, the planet CLIPPER's crew is led to (src/terra.js): { sector, x, y } (fractions of its sector) from the escort's
     // start, for good, as a laid find's place is (`placed`); null until then. Optional in the save, read leniently (no SAVE_VERSION step).
     this.terra = null;
+  }
+
+  // The stations resting now, [[id, the clock when it sent]] (restLeft above): what the save keeps of `sent`.
+  restingNow() {
+    return [...this.sent].filter(([id]) => restLeft(this, id) > 0);
   }
 
   // The cargo led to: the record of `lead`, else the first in the snake; null when nothing is carried. Set, it is the whole snake of
@@ -488,6 +511,8 @@ export class Progress {
     const job = quoteJob(contract, restored);
     this.carried.push({ id: contract.id, acceptedAt: atTime, job });
     if (!this.carriedRecord(this.lead)) this.lead = contract.id;
+    // A station's own job rests it (restLeft): one cargo from a station, the next CONFIG.delivery.rest s on.
+    if (stationJob(contract.id) && contract.from) this.sent.set(contract.from, atTime);
     return { ok: true, contract, job, quote: jobQuote(job) };
   }
 
@@ -569,9 +594,15 @@ export class Progress {
     for (const [id, s] of this.stranded) {
       if (this.clock - (Number.isFinite(s.lostAt) ? s.lostAt : this.clock) < wait) continue;
       this.stranded.delete(id);
+      this.unsend(s.job, s.acceptedAt);
       back.push(s.job);
     }
     return back;
+  }
+
+  // A cargo gone back to its station as if never taken takes the station's rest with it (restLeft), when it is the take that began it.
+  unsend(job, acceptedAt) {
+    if (job?.from && Number.isFinite(acceptedAt) && this.sent.get(job.from) === acceptedAt) this.sent.delete(job.from);
   }
 
   // Seconds before a lost cargo goes back, or null when it is not lying in space.
@@ -586,6 +617,7 @@ export class Progress {
   // the contract, or null when that cargo was not carried (`contractId`; the lead when not given).
   returnActive(contractId = this.active?.id) {
     const lost = this.unhitch(contractId);
+    if (lost) this.unsend(lost.job, lost.acceptedAt);
     return lost ? lost.job : null;
   }
 
@@ -639,6 +671,8 @@ export class Progress {
       support: this.support ? { ...this.support } : null,
       // (Written once it stands: a game without it writes the save it always wrote.)
       ...(this.terra ? { terra: { ...this.terra } } : null),
+      // The stations resting now (restLeft), when any: optional and read leniently, as TERRA's place (no SAVE_VERSION step).
+      ...(this.restingNow().length ? { sent: this.restingNow().map(([id, at]) => ({ id, at })) } : null),
     };
   }
 
@@ -749,6 +783,10 @@ function readRest(l, raw) {
   const sup = raw.support;
   l.support = sup && typeof sup === 'object' && Number.isFinite(sup.offeredAt) && Number.isInteger(sup.doneAtOffer) && sup.doneAtOffer >= 0
     ? { offeredAt: onClock(sup.offeredAt), doneAtOffer: sup.doneAtOffer } : null;
+  // The stations resting (restLeft): stations the catalogue still has, a time on the clock. A save from before 2026-12-12 has none.
+  for (const r of Array.isArray(raw.sent) ? raw.sent : []) {
+    if (r && stationDefById(r.id) && Number.isFinite(r.at)) l.sent.set(r.id, onClock(r.at));
+  }
   // TERRA's place: a grid sector the catalogue has, a place inside it; anything else is none.
   const ts = sectorById(raw.terra?.sector);
   if (ts && !ts.hidden && Number.isFinite(raw.terra.x) && Number.isFinite(raw.terra.y)) {
