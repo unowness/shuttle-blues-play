@@ -33,6 +33,7 @@
 
 import { CONFIG } from './config.js';
 import { cargoLifted } from './trick.js';
+import { carryPull } from './drift.js';
 import { TAU, clamp } from './util.js';
 import { cargoOf, cargoSize } from './contracts.js';
 import { stationDefById } from './sectors.js';
@@ -237,6 +238,8 @@ function stepOne(world, tow, front, frontBody, dt) {
       const dv = j / frontMass;
       if (front) { front.vx += nx * dv; front.vy += ny * dv; }
       else {
+        // A held drift may give the hull back part of what the pull takes along its course (src/drift.js carryPull; none in the game).
+        carryPull(world, nx * dv, ny * dv);
         ship.vx += nx * dv; ship.vy += ny * dv;
         // Pulled at the tail, the hull turns: the arm from the pivot to the anchor across the pull.
         const arm = T.anchor || 1;
@@ -337,20 +340,139 @@ function segmentsNearest(world, a, b) {
   return { ax: a.ax + px, ay: a.ay + py, dx, dy, dist: Math.hypot(dx, dy) };
 }
 
-// What the container meets, in order: the hull, rocks, planets, pirates, droids, then a hole.
+// What a container meets, row by row in this order (the order is kept: one seed is one world): the hull, rocks, planets, stations,
+// pirates, droids. A row says
+//   what      the name its bump is said with (World.cargoBumped)
+//   when      whether its kind is met at all this step: in a jump (src/trick.js) the hull is over its load and meets it not, and the load,
+//             lifted after the hull with the tether's delay, passes over rocks, stations, pirates and droids; a planet still sends it off
+//   things    what of its kind is there, as a list
+//   tries     the places along the capsule a thing is tried at (one, the nearest point, unless the row says)
+//   touch     where the capsule `cap` touches a thing: `touchAt(P, nx, ny, push)`, the capsule's point, the normal from the container to
+//             the thing and how far the container is put back along it; or null
+//   still     the thing does not move (a planet, a station): met at no speed, and it takes none of the blow
+//   mass      the thing's mass in hulls (Infinity for one moored)
+//   shove     the thing's share of the blow, (dvx, dvy) u/s on it along the normal (nx, ny)
+//   struck    what a closing contact does in place of the bump alone; false ends the container's step (the hull wrecked)
+// collide runs them in one loop. (The one plane's contacts, src/groundPlane.js, are another pass and no row of this table.)
+const AT = { P: null, nx: 0, ny: 0, push: 0 };              // a touch, written by a row and read at once
+function touchAt(P, nx, ny, push) { AT.P = P; AT.nx = nx; AT.ny = ny; AT.push = push; return AT; }
+const NONE = Object.freeze([]), ONCE = Object.freeze([0]), ENDS_AND_MIDDLE = Object.freeze([0, 0.5, 1]);
+const HULL = [null];                                        // the hull's row's list of one, kept
+const onGround = (world, lifted) => !lifted;
+const shoved = (thing, dvx, dvy) => { thing.vx += dvx; thing.vy += dvy; };
+const MEETS = Object.freeze([
+  // The hull. Its tail reaches further back than its collider (the drawing is longer than the
+  // circle the rocks meet), so its own load meets it at `shipReach`, and as much further out as the look worn adds to the body
+  // (Ship.bodyExtra, src/chassis.js LOOK_BODIES: 0 for SX's ship and every hull without a look of its own).
+  { what: 'ship', tries: ONCE,
+    when: (world, lifted) => world.ship.alive && !lifted && world.ship.airborne !== true,
+    things: (world) => { HULL[0] = world.ship; return HULL; },
+    touch(world, tow, cap, ship) {
+      const P = nearestOn(world, cap, ship.x, ship.y);
+      const d = world.delta(ship.x, ship.y, P.x, P.y);
+      const dist = Math.hypot(d.x, d.y), touch = cap.r + CONFIG.cargo.tow.shipReach + ship.bodyExtra;
+      if (!(dist < touch)) return null;
+      return touchAt(P, dist > 1e-6 ? d.x / dist : Math.cos(tow.angle), dist > 1e-6 ? d.y / dist : Math.sin(tow.angle), touch - dist);
+    },
+    mass: () => SHIP_MASS, shove: shoved,
+    // A heavy blow costs the hull a point or two (CONFIG.cargo.hit.ship).
+    struck(world, tow, ship, m, closing, x, y) {
+      const H = CONFIG.cargo.hit, blow = m * closing;
+      const points = blow >= H.ship[1] ? H.shipPoints[1] : blow >= H.ship[0] ? H.shipPoints[0] : 0;
+      if (points) world.damageShip(points, 'cargo', { x, y });
+      world.cargoBumped({ x, y, speed: closing, what: 'ship', tow });
+      return ship.alive;
+    } },
+  // Rocks: a moored one does not move, a free one is shoved by its mass (its area against the hull's).
+  { what: 'rock', tries: ONCE, when: onGround,
+    things: (world) => world.asteroids,
+    touch(world, tow, cap, a) {
+      const P = nearestOn(world, cap, a.x, a.y);
+      const d = world.delta(P.x, P.y, a.x, a.y);
+      const dist = Math.hypot(d.x, d.y);
+      if (dist > a.radius + cap.r) return null;
+      const touch = a.radiusAt(Math.atan2(d.y, d.x) - a.angle) + cap.r;
+      if (dist >= touch) return null;
+      // n from the container to the rock.
+      return touchAt(P, dist > 1e-6 ? -d.x / dist : 1, dist > 1e-6 ? -d.y / dist : 0, touch - dist);
+    },
+    mass: (a) => (a.moored ? Infinity : (a.radius / CONFIG.cargo.tow.rockUnit) ** 2), shove: shoved },
+  // Planets' surfaces: held out, and bounced off.
+  { what: 'planet', tries: ONCE, still: true,
+    when: () => true,
+    things: (world) => world.planets,
+    touch(world, tow, cap, p) {
+      const P = nearestOn(world, cap, p.x, p.y);
+      const d = world.delta(P.x, P.y, p.x, p.y);
+      const dist = Math.hypot(d.x, d.y), touch = p.radius * 0.97 + cap.r;
+      if (dist >= touch) return null;
+      return touchAt(P, dist > 1e-6 ? -d.x / dist : 1, dist > 1e-6 ? -d.y / dist : 0, touch - dist);
+    },
+    mass: () => Infinity },
+  // Stations' bodies (CONFIG.station.bodies, solid since 2026-10-01): held out and bounced off, as from a
+  // planet. The berth the ship has just left lets the container through with it. The capsule is tried at its
+  // two ends and its middle.
+  { what: 'station', tries: ENDS_AND_MIDDLE, still: true, when: onGround,
+    things: (world) => world.stations,
+    touch(world, tow, cap, st, k) {
+      if (st.id === world.leavingStation) return null;
+      const P = { x: cap.ax + (cap.bx - cap.ax) * k, y: cap.ay + (cap.by - cap.ay) * k };
+      const c = st.contact(P.x, P.y, cap.r, world.delta.bind(world));
+      // n from the container into the station.
+      return c ? touchAt(P, -c.nx, -c.ny, c.depth) : null;
+    },
+    mass: () => Infinity },
+  // Pirates: knocked away by their mass, and hurt by the blow (CONFIG.cargo.hit.pirate).
+  { what: 'pirate', tries: ONCE, when: onGround,
+    things: (world) => [...world.pirates],
+    touch(world, tow, cap, p) {
+      if (!world.pirates.includes(p)) return null;
+      const P = nearestOn(world, cap, p.x, p.y);
+      const d = world.delta(p.x, p.y, P.x, P.y);
+      const dist = Math.hypot(d.x, d.y), touch = cap.r + p.radius;
+      if (dist >= touch) return null;
+      const nx = dist > 1e-6 ? d.x / dist : 1, ny = dist > 1e-6 ? d.y / dist : 0;
+      // The pirate is moved out of the container rather than the other way round: it is the
+      // lighter thing in the way of a load.
+      p.x += nx * (touch - dist); p.y += ny * (touch - dist);
+      return touchAt(P, nx, ny, 0);
+    },
+    mass: () => CONFIG.cargo.hit.pirate.mass, shove: shoved,
+    struck(world, tow, p, m, closing, x, y, nx, ny) {
+      const H = CONFIG.cargo.hit;
+      if ((p.cargoGrace || 0) > 0) return true;
+      p.cargoGrace = H.pirate.grace;
+      world.cargoBumped({ x, y, speed: closing, what: 'pirate', tow });
+      if (closing < H.pirate.speed) return true;
+      const amount = clamp(Math.round((m * closing) / H.pirate.per), 1, H.pirate.max);
+      world.hurtPirate(p, 'cargo', { amount, x, y, aim: Math.atan2(-ny, -nx) });
+      return true;
+    } },
+  // Droids (src/droids.js): shoved, never hurt.
+  { what: 'droid', tries: ONCE, when: onGround,
+    things: (world) => world.droids || NONE,
+    touch(world, tow, cap, dr) {
+      const P = nearestOn(world, cap, dr.x, dr.y);
+      const d = world.delta(dr.x, dr.y, P.x, P.y);
+      const dist = Math.hypot(d.x, d.y), touch = cap.r + CONFIG.droids.radius;
+      if (dist >= touch) return null;
+      return touchAt(P, dist > 1e-6 ? d.x / dist : 1, dist > 1e-6 ? d.y / dist : 0, touch - dist);
+    },
+    mass: () => CONFIG.droids.mass,
+    shove: (dr, dvx, dvy, nx, ny) => { dr.vx += dvx; dr.vy += dvy; dr.spin += (dvx * ny - dvy * nx) * 0.02; } },
+]);
+
+// What the container meets, in the table's order (MEETS), then a hole. True when a black hole took it, and the ship with it.
 function collide(world, tow, size, body) {
-  const T = CONFIG.cargo.tow, H = CONFIG.cargo.hit;
+  const T = CONFIG.cargo.tow;
   const ship = world.ship;
   const m = size.mass;
   let cap = capsuleOf(tow, body);
-  // In a jump (src/trick.js) the hull is over its load and meets it not, and the load, lifted after the hull with the tether's delay,
-  // passes over rocks, stations, pirates and droids; a planet still sends it off. On the ground both are false: nothing changes.
   const lifted = world.stunts ? cargoLifted(world) : false;
-  const apart = lifted || ship.airborne === true;
 
-  // Two bodies apart along n (from the container to the other), the other of mass `other`
+  // Two bodies apart along n (from the container to the other, `thing` of the row `row`), the other of mass `other`
   // (Infinity for a thing that does not move). Returns the closing speed it had.
-  const meet = (P, nx, ny, vx, vy, other, push, apply) => {
+  const meet = (P, nx, ny, vx, vy, other, push, row, thing) => {
     const closing = (tow.vx - vx) * nx + (tow.vy - vy) * ny;
     tow.x -= nx * push; tow.y -= ny * push;
     if (closing <= 0) return 0;
@@ -359,103 +481,26 @@ function collide(world, tow, size, body) {
     const dvx = (-nx * j) / m, dvy = (-ny * j) / m;
     tow.vx += dvx; tow.vy += dvy;
     kick(tow, cap, P, dvx, dvy);
-    if (apply && Number.isFinite(other)) apply((nx * j) / other, (ny * j) / other);
+    if (row.shove && Number.isFinite(other)) row.shove(thing, (nx * j) / other, (ny * j) / other, nx, ny);
     cap = capsuleOf(tow, body);
     return closing;
   };
 
-  // The hull. Its tail reaches further back than its collider (the drawing is longer than the
-  // circle the rocks meet), so its own load meets it at `shipReach`, and as much further out as the look worn adds to the body
-  // (Ship.bodyExtra, src/chassis.js LOOK_BODIES: 0 for SX's ship and every hull without a look of its own).
-  if (ship.alive && !apart) {
-    const P = nearestOn(world, cap, ship.x, ship.y);
-    const d = world.delta(ship.x, ship.y, P.x, P.y);
-    const dist = Math.hypot(d.x, d.y), touch = cap.r + T.shipReach + ship.bodyExtra;
-    if (dist < touch) {
-      const nx = dist > 1e-6 ? d.x / dist : Math.cos(tow.angle), ny = dist > 1e-6 ? d.y / dist : Math.sin(tow.angle);
-      const closing = meet(P, nx, ny, ship.vx, ship.vy, SHIP_MASS, touch - dist, (dvx, dvy) => { ship.vx += dvx; ship.vy += dvy; });
-      if (closing > 0) {
-        const blow = m * closing;
-        const points = blow >= H.ship[1] ? H.shipPoints[1] : blow >= H.ship[0] ? H.shipPoints[0] : 0;
+  for (const row of MEETS) {
+    if (!row.when(world, lifted)) continue;
+    for (const thing of row.things(world)) {
+      for (const k of row.tries) {
+        const at = row.touch(world, tow, cap, thing, k);
+        if (!at) continue;
+        const P = at.P, nx = at.nx, ny = at.ny;
+        const closing = meet(P, nx, ny, row.still ? 0 : thing.vx, row.still ? 0 : thing.vy, row.mass(thing), at.push, row, thing);
+        if (!(closing > 0)) continue;
+        // Where the two touched: the capsule's point, its cap's radius out along the normal.
         const x = P.x + nx * cap.r, y = P.y + ny * cap.r;
-        if (points) world.damageShip(points, 'cargo', { x, y });
-        world.cargoBumped({ x, y, speed: closing, what: 'ship', tow });
-        if (!ship.alive) return false;
+        if (!row.struck) world.cargoBumped({ x, y, speed: closing, what: row.what, tow });
+        else if (row.struck(world, tow, thing, m, closing, x, y, nx, ny) === false) return false;
       }
     }
-  }
-
-  // Rocks: a moored one does not move, a free one is shoved by its mass (its area against the hull's).
-  for (const a of lifted ? [] : world.asteroids) {
-    const P = nearestOn(world, cap, a.x, a.y);
-    const d = world.delta(P.x, P.y, a.x, a.y);
-    const dist = Math.hypot(d.x, d.y);
-    if (dist > a.radius + cap.r) continue;
-    const touch = a.radiusAt(Math.atan2(d.y, d.x) - a.angle) + cap.r;
-    if (dist >= touch) continue;
-    // n from the container to the rock.
-    const nx = dist > 1e-6 ? -d.x / dist : 1, ny = dist > 1e-6 ? -d.y / dist : 0;
-    const mass = a.moored ? Infinity : (a.radius / CONFIG.cargo.tow.rockUnit) ** 2;
-    const closing = meet(P, nx, ny, a.vx, a.vy, mass, touch - dist, (dvx, dvy) => { a.vx += dvx; a.vy += dvy; });
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'rock', tow });
-  }
-
-  // Planets' surfaces: held out, and bounced off.
-  for (const p of world.planets) {
-    const P = nearestOn(world, cap, p.x, p.y);
-    const d = world.delta(P.x, P.y, p.x, p.y);
-    const dist = Math.hypot(d.x, d.y), touch = p.radius * 0.97 + cap.r;
-    if (dist >= touch) continue;
-    const nx = dist > 1e-6 ? -d.x / dist : 1, ny = dist > 1e-6 ? -d.y / dist : 0;
-    const closing = meet(P, nx, ny, 0, 0, Infinity, touch - dist, null);
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'planet', tow });
-  }
-
-  // Stations' bodies (CONFIG.station.bodies, solid since 2026-10-01): held out and bounced off, as from a
-  // planet. The berth the ship has just left lets the container through with it. The capsule is tried at its
-  // two ends and its middle.
-  for (const st of lifted ? [] : world.stations) {
-    if (st.id === world.leavingStation) continue;
-    for (const k of [0, 0.5, 1]) {
-      const P = { x: cap.ax + (cap.bx - cap.ax) * k, y: cap.ay + (cap.by - cap.ay) * k };
-      const c = st.contact(P.x, P.y, cap.r, world.delta.bind(world));
-      if (!c) continue;
-      // n from the container into the station.
-      const closing = meet(P, -c.nx, -c.ny, 0, 0, Infinity, c.depth, null);
-      if (closing > 0) world.cargoBumped({ x: P.x - c.nx * cap.r, y: P.y - c.ny * cap.r, speed: closing, what: 'station', tow });
-    }
-  }
-
-  // Pirates: knocked away by their mass, and hurt by the blow (CONFIG.cargo.hit.pirate).
-  for (const p of lifted ? [] : [...world.pirates]) {
-    if (!world.pirates.includes(p)) continue;
-    const P = nearestOn(world, cap, p.x, p.y);
-    const d = world.delta(p.x, p.y, P.x, P.y);
-    const dist = Math.hypot(d.x, d.y), touch = cap.r + p.radius;
-    if (dist >= touch) continue;
-    const nx = dist > 1e-6 ? d.x / dist : 1, ny = dist > 1e-6 ? d.y / dist : 0;
-    // The pirate is moved out of the container rather than the other way round: it is the
-    // lighter thing in the way of a load.
-    p.x += nx * (touch - dist); p.y += ny * (touch - dist);
-    const closing = meet(P, nx, ny, p.vx, p.vy, H.pirate.mass, 0, (dvx, dvy) => { p.vx += dvx; p.vy += dvy; });
-    if (closing <= 0 || (p.cargoGrace || 0) > 0) continue;
-    p.cargoGrace = H.pirate.grace;
-    const x = P.x + nx * cap.r, y = P.y + ny * cap.r;
-    world.cargoBumped({ x, y, speed: closing, what: 'pirate', tow });
-    if (closing < H.pirate.speed) continue;
-    const amount = clamp(Math.round((m * closing) / H.pirate.per), 1, H.pirate.max);
-    world.hurtPirate(p, 'cargo', { amount, x, y, aim: Math.atan2(-ny, -nx) });
-  }
-
-  // Droids (src/droids.js): shoved, never hurt.
-  for (const dr of lifted ? [] : world.droids || []) {
-    const P = nearestOn(world, cap, dr.x, dr.y);
-    const d = world.delta(dr.x, dr.y, P.x, P.y);
-    const dist = Math.hypot(d.x, d.y), touch = cap.r + CONFIG.droids.radius;
-    if (dist >= touch) continue;
-    const nx = dist > 1e-6 ? d.x / dist : 1, ny = dist > 1e-6 ? d.y / dist : 0;
-    const closing = meet(P, nx, ny, dr.vx, dr.vy, CONFIG.droids.mass, touch - dist, (dvx, dvy) => { dr.vx += dvx; dr.vy += dvy; dr.spin += (dvx * ny - dvy * nx) * 0.02; });
-    if (closing > 0) world.cargoBumped({ x: P.x + nx * cap.r, y: P.y + ny * cap.r, speed: closing, what: 'droid', tow });
   }
 
   // A black hole takes the container, and the ship with it.

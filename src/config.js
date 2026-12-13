@@ -16,6 +16,7 @@ import { PALETTE } from './palette.js';
 import { PIRATE_CUES } from './pirateCombatTheme.js';
 import { PIRATE_ATTACKS } from './pirateAttackConfig.js';
 import { GROUND } from './groundConfig.js';
+import { FEEL } from './feelConfig.js';
 import { MAP_PLACEMENT } from './mapContentConfig.js';
 
 // The camera's height over the world (src/zoom.js; SX, 2026-10-17: «нам надо не уменьшать, не изменять размер мира и элементов. Нам надо
@@ -25,16 +26,22 @@ import { MAP_PLACEMENT } from './mapContentConfig.js';
 // раз нужна возможность дать людям прибавлять»). `steps` the screen px a world unit is
 // drawn at, from the lowest camera to the highest, chosen on − and = and in the pause's GRAPHICS; `start` a browser's with none kept.
 // How far from the ship the world is out of sight at the highest (UNSEEN): the widest window's half diagonal (2560 x 1600, 1,509 px) seen
-// from it, the camera's lead (CONFIG.camera.leadMax) and a big rock's 130 u; rocks laid or put back come no nearer (`sector.spawnClear`,
-// src/field.js refillClear). 1,300 and 1,900 until then, for the camera at 1.
+// from it, the camera's lead (LEAD_MAX, CONFIG.camera.leadMax) and a big rock's 130 u; rocks laid or put back come no nearer
+// (`sector.spawnClear`, src/field.js refillClear). 1,300 and 1,900 until then, for the camera at 1. The lead counted is the game's camera's,
+// SOFT's (SX's pick of 2026-12-13, CONFIG.camera.leads.soft: a length of at most its `leadMax`), the farther of it and LEAD_MAX: 2,200
+// until then, 2,400 with it. (The lab's other leads, CONFIG.camera.leads, are not counted.)
 const ZOOM = Object.freeze({ steps: Object.freeze([1, 0.9, 5 / 6]), start: 5 / 6 });
-const UNSEEN = Math.ceil((Math.hypot(2560, 1600) / 2 / Math.min(...ZOOM.steps) + 220 + 130) / 100) * 100;
+const LEAD_MAX = 220;
+const SOFT_LEAD = Object.freeze({ lead: 0.40, leadMax: 440, round: true, nose: 100, noseAt: 700 });
+const UNSEEN = Math.ceil((Math.hypot(2560, 1600) / 2 / Math.min(...ZOOM.steps) + Math.max(LEAD_MAX, SOFT_LEAD.leadMax) + 130) / 100) * 100;
 
 export const CONFIG = {
   pirateAttacks: PIRATE_ATTACKS,
   pirateCues: PIRATE_CUES,
   // The one plane's contact pass (src/groundPlane.js) and the NPC fleet's journeys (src/groundConfig.js).
   ground: GROUND,
+  // The flight's feel, round 2 (src/feelConfig.js): the rocks' mass, the shot's weight, the contacts told; lab switches, none the game's.
+  feel: FEEL,
   // How hard Map X's placement preferences try their areas before the ordinary search (src/mapContentConfig.js).
   mapPlacement: MAP_PLACEMENT,
   // The smoke's ink and strength, one place for the clouds (src/clouds.js, src/cloudDraw.js) and the fog past a dead edge (src/worldDraw.js
@@ -828,7 +835,43 @@ export const CONFIG = {
   camera: {
     follow: 0.085,         // lerp factor per 60fps step
     lead: 0.28,            // how much the camera leads the velocity vector
-    leadMax: 220,
+    leadMax: LEAD_MAX,     // u, an axis (above: what is out of sight counts it)
+    // FL1 LOOK (reports/2026-12-12-physics-direction.md, the lab's `?camlead=`; `ar` the game's since 2026-12-13, under the camera SOFT's own
+    // lead, `leads.soft`, which the game flies (labs/graphics/feel-switches.js); `lead` and `leadMax` above are the camera before): the leads to
+    // fly beside today's. Today's is eaten by the follow's lag (the speed times 0.18 s): the camera's middle is 5 u ahead of the hull at
+    // the top, 49 u behind with coffee. `a` and `b` are the physics director's pairs, clamped an axis at a time as today's is, so a
+    // diagonal leads farther than a straight line; `ar` and `br` the same pairs with the lead's length clamped (`round`), one reach in
+    // every direction. A lead of these is held short of the interface by a rule (src/worldDraw.js updateCamera, its `room`), today's by none.
+    leads: {
+      a: { lead: 0.40, leadMax: 400 },
+      b: { lead: 0.45, leadMax: 520 },
+      ar: { lead: 0.40, leadMax: 400, round: true },
+      br: { lead: 0.45, leadMax: 520, round: true },
+      // Round 3's NOSE (reports/2026-12-13-feel-round3/direction.md, section 4: the view goes where the nose points, Luftrausers'
+      // target-focus): `nose` u along the hull's heading added to the velocity's lead, the sum held round to `leadMax`. At a stand the
+      // view stands 160 u toward the nose; at the top with the nose on the course the hull stands 265 u behind the middle (185 under
+      // `ar`). Flown by the lab's `?cam=nose|rush` with the lean below (labs/graphics/feel-switches.js); `?camlead=nose` is the lead alone.
+      nose: { lead: 0.40, leadMax: 480, round: true, nose: 160 },
+      // SOFT (the lab's `?cam=soft`): NOSE's lead with its nose shorter and grown with the speed, nothing at a stand and all of it from
+      // `noseAt` u/s, and no lean. SX, 2026-12-13, of NOSE and ROUND 3: «Слишком резко ... Корабль мотает по всему экрану слишком
+      // сильно»; of RUSH, NOSE's lead with the streaks, flown mostly at the top: «Rush мне, в принципе, понравился». At a stand a turn of
+      // the nose swung the view 320 u, and in a fight the hull crossed the screen at about 200 px/s: the nose leads only where it is the
+      // course's own.
+      soft: SOFT_LEAD,
+      // MID (the lab's `?cam=mid`), between SOFT and RUSH (SX, 2026-12-13, having flown both: «И rush, и soft. Хочется что-то между»):
+      // a nose of `nose` u, `noseRest` of it at a stand and all of it from `noseAt` u/s, and half of RUSH's lean (`threatMid` below).
+      mid: { lead: 0.40, leadMax: 460, round: true, nose: 130, noseAt: 450, noseRest: 0.25 },
+    },
+    // NOSE's lean to a hunter (cue-focus): toward the nearest pirate within `far` u, `lean` of the way, at most `most` u, as the camera
+    // leans to the boss (CONFIG.boss.camera: 1/3, 260 and 1,600); none with the boss, docked or in a talk.
+    threat: { lean: 0.2, most: 150, far: 1300 },
+    threatMid: { lean: 0.1, most: 75, far: 1300 },
+    // RUSH (round 3, the lab's `?cam=rush`): NOSE, and the dust before the world (CONFIG.depth.dust, labs/graphics/depth.js) drawn as a
+    // dotted run along the course from `streak.from` u/s: 1 + round(`most` x the share of `span` over it) glyphs a mote, `gap` of a
+    // cell apart, fainter along the run. (The spec's camera climbing by whole device px with the speed was built and flown headless on
+    // 2026-12-13 and cut, as its director allowed: each step jumped the screen's corner 23 to 42 px in one frame, 1.4 to 3.6 times the
+    // flow, 35 px on a still screen coming down at a stand; reports/2026-12-13-feel-round3/direction.md, section 7.)
+    rush: { streak: { from: 600, span: 600, most: 3, gap: 0.9 } },
     zoom: ZOOM,            // its height: the steps and a new browser's (above)
     unseen: UNSEEN,        // u from the ship that no window shows at any step (above)
   },

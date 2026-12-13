@@ -17,18 +17,27 @@ export const EVENTS = Object.freeze({
   holeTransit: E('from to label title holeId exitId turned', 'transit'),
   boundaryBlocked: E('sectorId label depth'),
   orbitContact: E('sectorId x y'),
-  // The drift and the trick (src/drift.js, src/trick.js): the push out of a drift (none in the game's G1 GLIDE), a
-  // jump taken, its contact (clean or not), a planet's pinball in it.
-  driftBoost: E('sectorId x y tier boost links'),
+  // The trick (src/trick.js): a jump taken, its contact (clean or not), a planet's pinball in it. (A drift says nothing: its push
+  // and the event that named it went on 2026-12-12.)
   jumped: E('sectorId x y hang'),
   landed: E('sectorId x y clean figures'),
   jumpBounced: E('sectorId x y speed'),
+  // The stomp (the flight's feel, round 2, only where `world.feel.tricks` is set; src/trick.js): the brake pressed in the air and the
+  // hull come down as a blow on the ground: where, the landing `speed`, the ring's `radius`, u, and the `figures` that charged it
+  // (those begun in the jump, at most FLIGHT.trick.stomp.figuresMost). It comes with a `shipBumped` (what 'stomp') and the `landed`.
+  stomped: E('sectorId x y speed radius figures'),
   // The smoke clouds (src/clouds.js; the lab's ?clouds= until SX picks): a hull going into one and out of it on the ground, and a jump
   // coming down onto one (it cuts on through from where it touched).
   cloudEntered: E('cloudId sectorId x y'),
   cloudLeft: E('cloudId sectorId x y'),
   cloudSplash: E('cloudId sectorId x y'),
   shipBumped: E('sectorId x y speed what'),
+  // A blow told at its size (the flight's feel, round 2, only where a group's switch is set on the world: `world.feel`; the page draws
+  // it, labs/graphics/impact.js): where it fell, the unit way of its impulse (nx, ny) and its `speed`, u/s; `what` was struck (rock,
+  // pirate, droid, station, npc, planet) and `by` what. By 'hull': the way the hull was thrown and the change of its speed, from
+  // CONFIG.feel.meets.from up. By 'shot', the pilot's bolt: the bolt's way and the speed it gave (a pirate's knock, a shot rock's
+  // pieces' carry). By 'rock', a thrown rock that broke the lighter of two (src/field.js): the thrown one's way, their closing speed.
+  knocked: E('sectorId x y nx ny speed what by'),
   shipDamaged: E('sectorId x y amount cause hull landed'),
   shipWrecked: E('sectorId cause strandedContract returnedContract returnedId returnedTo lostAgain returned', 'wrecked'),
   rescueCharged: E('cost paid hull fuel credits sectorId x y', 'rescue'),

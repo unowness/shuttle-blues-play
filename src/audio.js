@@ -127,6 +127,15 @@ export const SOUNDS = {
     { wave: 'sine', f: [95, 50], a: 0.002, d: 0.13, g: 0.22 },
     { wave: 'noise', filter: { type: 'lowpass', f: 800 }, a: 0.001, d: 0.05, g: 0.08 },
   ] },
+  // The stomp (src/trick.js, the flight's feel's TRICKS; SX, 2026-12-13: «И должен быть просто другой звук»): the hull
+  // slammed into the ground, a deep drop landing on A1 under a dull thud, then, as it springs out of the hollow (FLIGHT.trick.stomp
+  // .dip.time, 0.26 s on), a rush rising to A3 under an opening hiss.
+  stomp: { max: 1, jitter: 30, layers: [
+    { wave: 'sine', f: [N.A2, N.A1], slide: 0.14, a: 0.002, d: 0.26, g: 0.28 },
+    { wave: 'noise', filter: { type: 'lowpass', f: [1100, 180] }, a: 0.001, d: 0.16, g: 0.14 },
+    { wave: 'sine', f: [N.A2, N.A3], at: 0.2, a: 0.04, d: 0.2, g: 0.09 },
+    { wave: 'noise', filter: { type: 'bandpass', f: [300, 2000], q: 1.1 }, at: 0.18, a: 0.06, d: 0.24, g: 0.07 },
+  ] },
   // The tether snapping taut on a load that ran out of slack (src/tow.js): a low twang.
   tether: { max: 2, jitter: 40, layers: [
     { wave: 'triangle', f: [210, 95], a: 0.002, d: 0.16, g: 0.12 },
@@ -409,14 +418,32 @@ export function soundLength(def) {
 // A pirate's shot by its kind (shotFired's `kind`: its type, or 'boss').
 export const PIRATE_SHOTS = Object.freeze({ maw: 'shotMaw', dart: 'shotDart', brute: 'shotBrute', warlord: 'shotWarlord',
   needle: 'shotNeedle', weaver: 'shotWeaver', jackal: 'shotJackal', tender: 'shotTender', boss: 'shotBoss' });
-// Pitches in the key (K17-K24): a fourth (4/3, 3/4), a fifth (2/3), two fourths down (9/16), a whole tone and two (DRIFT_STEPS).
+// Pitches in the key (K17-K24): a fourth (4/3, 3/4), a fifth (2/3), two fourths down (9/16).
 const FOURTH = 4 / 3, DOWN_FOURTH = 3 / 4;
-const DRIFT_STEPS = Object.freeze([1, 2 ** (2 / 12), 2 ** (4 / 12)]);
+
+// The flight's feel, round 3 (IMPACT, the lab's `?impact=struck|heavy`, labs/graphics/feel-switches.js; the physics director's spec,
+// reports/2026-12-13-feel-round3/direction.md, section 3; STRUCK, the game's since took the flight's feel into the game on 2026-12-13 («Да, вносим»)): the module's
+// lab number, as the chassis has its LAB (src/chassis.js). `bumpBySize`: the hull's bump played at the blow's size; true in the game
+// (the lab's `?impact=off` the one bump of before), and put back to true by every page as it is made (ownSoundLab,
+// labs/graphics/feel-switches.js readFeelSwitches), the module being one for a process.
+export const SOUND_LAB = { bumpBySize: true };
+export const ownSoundLab = () => { SOUND_LAB.bumpBySize = true; };
+// The bump by its size: the same sound, louder and lower the harder the blow (`v`, the bump's closing speed, u/s). The gain
+// `gain[0] + v / per`, held to `gain`; the pitch from `pitch[0]` down to `pitch[1]` at `full` u/s, never rising with the blow. Where a
+// pitch would land the bump's slide (50 Hz) between 60 and 65 Hz, heard as a note off the score's key, it is held at `pitch[0]`, which
+// lands it on C2 (the key: checks/audio.mjs; the touches under 86 u/s).
+export const BUMP_SIZE = Object.freeze({ gain: Object.freeze([0.3, 1]), per: 650, pitch: Object.freeze([1.3, 0.6]), full: 600, heard: 60 });
+export function bumpOf(v) {
+  const B = BUMP_SIZE, s = Number.isFinite(v) && v > 0 ? v : 0;
+  const pitch = B.pitch[0] + (B.pitch[1] - B.pitch[0]) * clamp(s / B.full, 0, 1);
+  return { name: 'bump', gain: clamp(B.gain[0] + s / B.per, B.gain[0], B.gain[1]), pitch: SOUNDS.bump.layers[0].f[1] * pitch >= B.heard ? B.pitch[0] : pitch };
+}
 
 export const EVENT_SOUNDS = {
   shotFired: (e) => (e.owner === 'pirate' ? PIRATE_SHOTS[e.kind] ?? 'pirateShot' : 'shot'),
   rockBroken: (e) => ({ name: 'rockBreak', pitch: [0.75, 1, 1.35][e.tier] ?? 1, gain: [1, 0.8, 0.6][e.tier] ?? 0.6 }),
-  shipBumped: () => 'bump',
+  // The bump at the blow's size (SOUND_LAB above); one bump for every blow under the lab's `?impact=off`.
+  shipBumped: (e) => (SOUND_LAB.bumpBySize ? bumpOf(e.speed) : 'bump'),
   // The container meeting something (src/tow.js): the bump, lower and heavier, louder the harder.
   cargoBumped: (e) => ({ name: 'bump', pitch: 0.72, gain: Math.min(1, 0.35 + (e.speed || 0) / 400) }),
   tetherSnapped: (e) => ({ name: 'tether', gain: Math.min(1, 0.4 + (e.pull || 0) / 200) }),
@@ -430,13 +457,13 @@ export const EVENT_SOUNDS = {
   // A friendly ship's favor (src/npcTalk.js giveFavor): fuel or hull sound as a droid's service does; a tip as the find marked or the word.
   npcFavor: (e) => (e.kind === 'fuel' ? 'refuel' : e.kind === 'hull' ? 'repair' : 'blip'),
   orbitContact: () => 'orbitBrush',
-  // The drift and the trick (src/drift.js, src/trick.js), on sounds the game has until SX hears them: the push out of a drift the
-  // undock's lift, higher by tier; a jump the same, low and soft; a clean contact a light tap (the M0 page: «чисто — мягкий щелчок»),
-  // one off the mark the bump; a planet's pinball the bump, brighter.
-  // K24: a tier a whole tone up, C D E (it was 1.12 and 1.24 a tier).
-  driftBoost: (e) => ({ name: 'undock', pitch: DRIFT_STEPS[Math.min(2, e.tier || 0)], gain: 0.7 }),
+  // The trick (src/trick.js), on sounds the game has until SX hears them: a jump the undock's lift, low and soft; a clean contact a
+  // light tap (the M0 page: «чисто — мягкий щелчок»), one off the mark the bump; a planet's pinball the bump, brighter. (The push
+  // out of a drift, the undock's lift a whole tone up a tier, never played under G1 and went with the push, 2026-12-12.)
   jumped: () => ({ name: 'undock', pitch: DOWN_FOURTH, gain: 0.45 }),
-  landed: (e) => (e.clean ? { name: 'bump', pitch: 1.7, gain: 0.45 } : { name: 'bump', pitch: 0.85, gain: 0.9 }),
+  landed: (e) => (e.stomp ? null : e.clean ? { name: 'bump', pitch: 1.7, gain: 0.45 } : { name: 'bump', pitch: 0.85, gain: 0.9 }),
+  // A stomp's contact and its spring out, one sound (the landing's own tap says nothing then).
+  stomped: (e) => ({ name: 'stomp', gain: Math.min(1, 0.55 + (e.speed || 0) / 2400) }),
   jumpBounced: () => ({ name: 'bump', pitch: 1.3, gain: 0.9 }),
   shipDamaged: () => 'hit',
   shipWrecked: () => 'explosion',
@@ -595,12 +622,14 @@ export const SILENT = {
   cloudEntered: 'a cloud is flown into in silence; the way the hull cuts through it, its wisp and the smoke at the view\'s sides are the effect',
   cloudLeft: 'nor out of it',
   cloudSplash: 'the landing in it is heard (`landed`); the way it cuts on through the smoke is seen',
+  // The flight's feel, round 2 (the lab's switches, `world.feel`): what plays today plays as today (SX, 2026-12-13: «ощущается все по звуку нормально»).
+  knocked: 'a blow\'s size is drawn (labs/graphics/impact.js); the bump, the hit, the shot and the break it comes with keep their own sounds',
 };
 
 // Sounds that belong to a place in the world: panned by where it is on the
 // screen and quieter with distance past the view's edge, silent past `hearing`.
 // The rest (the interface, alarms, a delivery) are heard in the middle.
-const PLACED = new Set(['shot', 'pirateShot', ...Object.values(PIRATE_SHOTS), 'rockBreak', 'bump', 'tether', 'orbitBrush', 'pirateHit', 'explosion',
+const PLACED = new Set(['shot', 'pirateShot', ...Object.values(PIRATE_SHOTS), 'rockBreak', 'bump', 'stomp', 'tether', 'orbitBrush', 'pirateHit', 'explosion',
   'explosionSmall', 'coin', 'coins', 'spill', 'fuel', 'tankFull', 'chalk', 'chalkErase', 'hail']);
 
 // The sounds one event makes: [{ name, pan, gain, pitch }], or none. `r` is the

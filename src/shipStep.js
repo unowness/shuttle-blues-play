@@ -9,10 +9,12 @@ import { clamp } from './util.js';
 import { cargoOf } from './contracts.js';
 import { specialLoadTop } from './specials.js';
 import { FLIGHT } from './flightConfig.js';
-import { stepDrift, stepDriftPush, dropDrift } from './drift.js';
+import { stepDrift, stepDriftPush, dropDrift, driftPreset, STALE } from './drift.js';
 import { trickPreset, takeOff, stepAir, endAir, stepLanding } from './trick.js';
 import { steered } from './steering.js';
 import { stepHoleExit } from './holeRim.js';
+import { LAB } from './chassis.js';
+import { towSize } from './tow.js';
 
 // One step of `dt` s of the ship flying free. Hands that carry a direction on the screen (GAMEPLAY's STEERING SCREEN, `input.aim`) are
 // made the chassis' verbs here, every step, before anything reads them (src/steering.js steered).
@@ -37,12 +39,36 @@ export function stepShip(world, dt, hands) {
   // through the tether (src/tow.js), not as a share of the engine.
   const carried = world.ledger.carried ?? [];
   ship.loadTop = carried.length ? Math.min(...carried.map((r) => cargoOf(r.job).top)) : specialLoadTop(world);
-  if (!(world.stunts && stepDrift(world, dt, input))) ship.step(dt, input);
+  const free = !(world.stunts && stepDrift(world, dt, input));
+  if (free) ship.step(dt, input);
   if (world.stunts) afterGround(world, dt);
+  if (free) keelStep(world, dt, input);
 }
 
-// A step this long after the last one (s) means the ship was held meanwhile.
-const STALE = 0.05;
+// CONTROL's keel (src/chassis.js CONTROL, a lab lever, `LAB.keel`; none in the game): what SX's «Сносит инерцией» asked for
+// (2026-12-13: after a turn the hull flies the old course too long). While the engine pushes, the hull's speed across its nose is taken
+// off at `LAB.keel` a second times the spool. It is thrown away, never turned along the nose: a turn under W costs speed, a straight
+// run nothing, and the hull is never the faster for it. After the hull's own step on the ground, where the drift and its way out are
+// known: nothing in a drift or on its way out (Space is the grip the pilot commands), nothing in the air (this step is not reached up
+// there), nothing while the hull is jolted (the jolt takes the nose from the hand), and nothing without W.
+// With cargo in tow the keel is shared by the mass: its rate over (1 + the towed mass, in hulls; src/tow.js towSize, the hull's mass
+// 1). The tether's pull across the nose is speed the snake gives the hull, and a keel at its full rate threw that away too: measured
+// with a snake of three (1.9 hulls) at 361 u/s, a quarter turn under W left TIGHT's hull at 21 u/s and CRISP's at 224 where today's
+// keeps 333, the first cargo 8 % past its tether's give; shared, 286 and 308, the cargo within 0.3 % of it. The bare hull flies as it
+// did. The brake's floor is not shared: under it the snake meets the braking hull as it does today (src/tow.js), no harder under CRISP.
+export function keelStep(world, dt, input) {
+  const ship = world.ship;
+  if (!LAB.keel || !input.thrust || !ship.alive || world.drift || world.driftPush || ship.jolt > 0) return;
+  const ux = Math.cos(ship.angle), uy = Math.sin(ship.angle), across = -ship.vx * uy + ship.vy * ux;
+  const off = across * Math.min(1, keelRate(world) * ship.spool * dt);
+  ship.vx += uy * off; ship.vy -= ux * off;
+}
+// The keel's rate a second on this hull: `LAB.keel` over (1 + the mass it tows, in hulls), the whole of it with nothing in tow.
+export function keelRate(world) {
+  let towed = 0;
+  for (const tow of world.cargos ?? []) towed += towSize(world, tow).mass;
+  return towed > 0 ? LAB.keel / (1 + towed) : LAB.keel;
+}
 
 // The hands' presses for the drift and the trick, each read as held (or tapped within the frame), a press the step it first is. Two
 // ways to jump and play a figure:
@@ -92,9 +118,11 @@ function stepStunts(world, dt, input) {
   if (world.drift && world.time - world.drift.lastStep > STALE) dropDrift(world);
   askJump(world, press);
   // A press of a jump takes the ship up this very step (the clearance counts from the press: a press just before a rock clears it),
-  // unless a drift is under way (the press then waits FLIGHT.trick.motion.buffer s for it to end) or the garage holds the ship.
+  // unless a drift is under way (the press then waits FLIGHT.trick.motion.buffer s for it to end) or the garage holds the ship. A
+  // drift whose preset hops (FLIGHT.drift's `hop`; none in the game) is jumped out of at once: the take-off ends it.
   const h = world.stuntHands;
-  if (!world.air && trickPreset(world) && !world.drift && !world.home && world.time - h.buffered <= FLIGHT.trick.motion.buffer) {
+  const grounded = !world.drift || !!driftPreset(world)?.hop;
+  if (!world.air && trickPreset(world) && grounded && !world.home && world.time - h.buffered <= FLIGHT.trick.motion.buffer) {
     h.buffered = -Infinity;
     takeOff(world, h.by);
   }

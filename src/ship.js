@@ -1,6 +1,7 @@
 import { CONFIG } from './config.js';
 import { clamp, TAU, easeOutQuad } from './util.js';
-import { resolveChassis, DEFAULT_CHASSIS, dangerSpeedOf, thrustShare, bodyRadius, flownChassis } from './chassis.js';
+import { CHASSIS, LAB, resolveChassis, DEFAULT_CHASSIS, dangerSpeedOf, thrustShare, bodyRadius, drawnReach, flownChassis, turnStopOf,
+  swingShare } from './chassis.js';
 
 export class Ship {
   constructor(model, chassisId = DEFAULT_CHASSIS) {
@@ -36,6 +37,10 @@ export class Ship {
     // damagedTop; the world sets it). It holds whatever a cup of coffee gives.
     this.capTop = 0;
     this.boosted = null;
+    // Speed let past the top, u/s, draining at `surgeFall` u/s a second: a stomp's spring out of its hollow (src/trick.js springOut,
+    // the flight's feel's TRICKS); 0 between stomps.
+    this.surge = 0;
+    this.surgeFall = 0;
     // The gravity on the hull this step, u/s^2 (src/shipStep.js sets it): the push's curve keeps enough to climb out (thrustShare).
     this.pull = 0;
     // The speed the engine's forward push gave this step (u/s, along the nose, before the drag; 0 off the throttle): the drift's glide
@@ -46,6 +51,9 @@ export class Ship {
     // The hole throwing the ship out, until it is clear of it (src/holeRim.js stepHoleExit), or null.
     this.holeOut = null;
     this.turnInput = 0;
+    // How long the turn has been held one way, s, through the last step, signed by its side (+ the right), 0 with none: what CONTROL's
+    // swing of the nose comes in by (src/chassis.js CONTROL, a lab lever; Ship.step). Never saved: a turn lasts seconds.
+    this.turnHeld = 0;
     this.braking = false;
     this.flamePhase = 0;
     this.animating = false;
@@ -103,8 +111,13 @@ export class Ship {
   }
 
   // The hull's body: the chassis's, or the one its table gives the drawing worn (src/chassis.js LOOK_BODIES: the STANDARD in a look of
-  // its own, MODERN or SCOOTY JR.). Every reader of the ship's size asks here, so the worn look's body is the one that meets.
+  // its own, MODERN or SCOOTY JR.). Every reader of what the ship meets asks here (contacts, pickups, a pirate's aim, the warning ahead,
+  // and a cue that shows one of those: a mine's ring), so the worn look's body is the one that meets.
   get radius() { return bodyRadius(this.chassis, this.model?.id); }
+  // How far the drawing worn reaches from the pivot, u (src/chassis.js drawnReach): what the drawing is laid out by (the jump's lift and
+  // the shade under it, the smoke and the wake off the hull, where a chip breaks off, a hint's and a menu's place by it). The body's
+  // own number today; a body tried in the lab (`?body=`) or taken later moves `radius` and leaves this, so nothing drawn shifts.
+  get drawnReach() { return drawnReach(this.chassis, this.model?.id); }
   // What the drawing worn adds to the chassis's body, u (0 for SX's ship and every hull without a row): the cargo's reach follows it.
   get bodyExtra() { return this.radius - this.chassis.colliderRadius; }
 
@@ -149,6 +162,7 @@ export class Ship {
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.invuln = Math.max(0, this.invuln - dt);
     this.push = 0;
+    if (this.surge > 0) this.surge = Math.max(0, this.surge - this.surgeFall * dt);
 
     if (!this.alive) {
       this.respawnIn -= dt;
@@ -157,6 +171,7 @@ export class Ship {
       this.wasAnimating = false;
       this.spool = 0;
       this.retroSpool = 0;
+      this.turnHeld = 0;
       return;
     }
 
@@ -179,9 +194,22 @@ export class Ship {
     const thrustGrip = j > 0 ? 1 - (1 - P.joltThrustGrip) * j : 1;
 
     // Turning eases into its rate instead of snapping, so A/D taps read as
-    // nudges rather than teleports.
-    const wanted = input.turn * P.turnRate;
-    this.angVel += (wanted - this.angVel) * clamp(P.turnAccel * turnGrip * dt, 0, 1);
+    // nudges rather than teleports. Out of it the nose eases at the hull's stop (src/chassis.js LAB.turnStop: the same number as the start
+    // today), where the hands ask no turn or the other way: the key let go, the other key pressed, a steer swung past its mark.
+    // A steer that asks the same way, only less (the pointer's and SCREEN's, coming onto their mark; the drift's stick near its most
+    // slide), eases as it starts: it was tuned on that, and a quicker stop there only made it late. Nor while the hull is jolted: a
+    // jolt is the one state that takes the nose from the hand, and the tumble it leaves keeps its size whatever the stop (the physics
+    // director's ruling S1, reports/2026-12-12-physics-direction/consult-1.md: 7.3 degrees off a planet at every stop, where a
+    // quicker stop had made it 3.4 and 2.1).
+    // CONTROL's swing (src/chassis.js CONTROL, a lab lever; none in the game): the turn held one way counted, the time before this step
+    // read, and the nose's rate the hull's own times the swing's share at this speed. Without the lever the hull's own rate.
+    const side = Math.sign(input.turn) || 0;
+    const held = side !== 0 && side === Math.sign(this.turnHeld) ? Math.abs(this.turnHeld) : 0;
+    this.turnHeld = side * (held + dt);
+    const rate = LAB.swing ? P.turnRate * swingShare(Math.hypot(this.vx, this.vy), held) : P.turnRate;
+    const wanted = input.turn * rate;
+    const stopping = !(j > 0) && (wanted === 0 || wanted * this.angVel < 0);
+    this.angVel += (wanted - this.angVel) * clamp((stopping ? turnStopOf(P) : P.turnAccel) * turnGrip * dt, 0, 1);
     this.angle += this.angVel * dt;
     if (this.angle > Math.PI) this.angle -= TAU;
     if (this.angle < -Math.PI) this.angle += TAU;
@@ -236,9 +264,18 @@ export class Ship {
       this.vx -= ux * retro; this.vy -= uy * retro;
     }
 
-    const drag = input.damp ? P.damperDrag : P.drag;
+    // The brake's drag, and with CONTROL's bite laid (src/chassis.js CONTROL, a lab lever; none in the game) its own drag and its
+    // floor: the least the brake takes, down to a dead stand and never past it, along the way the hull goes, so it never turns it
+    // round. Both in the share of the hull's own `damperDrag`. The drift's glide never brakes (src/drift.js stepGlide steps here
+    // without the brake).
+    const bite = input.damp ? LAB.brake : null, own = bite ? P.damperDrag / CHASSIS.standard.damperDrag : 1;
+    const drag = input.damp ? (bite ? bite.drag * own : P.damperDrag) : P.drag;
     const k = Math.max(0, 1 - drag * dt);
     this.vx *= k; this.vy *= k;
+    if (bite) {
+      const v = Math.hypot(this.vx, this.vy), more = Math.max(0, bite.floor * own - drag * v) * dt;
+      if (v > 0) { const s = Math.max(0, v - more) / v; this.vx *= s; this.vy *= s; }
+    }
 
     const f = this.topShare(Math.hypot(this.vx, this.vy), dt);
     if (f < 1) { this.vx *= f; this.vy *= f; }
@@ -252,8 +289,8 @@ export class Ship {
   // a pull, not a wall, the hull slowing over a second or so, so taking on a large cargo at speed is felt as a pull, never as a jolt.
   // The drift's glide asks it too, for the speed flying straight would keep (src/drift.js stepGlide).
   topShare(sp, dt) {
-    const P = this.params(), top = P.maxSpeed * this.loadTop;
-    if (sp > P.maxSpeed) return P.maxSpeed / sp;
+    const P = this.params(), top = P.maxSpeed * this.loadTop, wall = P.maxSpeed + this.surge;
+    if (sp > wall) return wall / sp;
     if (sp > top) return Math.max(top / sp, 1 - 1.5 * dt);
     return 1;
   }

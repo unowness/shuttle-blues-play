@@ -50,7 +50,7 @@ export const enginePower = (ship, J) => (ship.thrusting ? 0.5 + 0.5 * ship.spool
 // rad either side of the way it blows, the puff flying on at `speed` u/s on the ship's own.
 export function jetPuff(ship, J, t, rnd, power) {
   const a = ship.angle + (ship.thrusting ? Math.PI : 0) + (rnd() - 0.5) * 2 * J.cone;
-  const from = ship.thrusting ? ship.drawnRear() : ship.radius;
+  const from = ship.thrusting ? ship.drawnRear() : ship.drawnReach;
   const ux = Math.cos(a), uy = Math.sin(a);
   return wakePuff(J, t, rnd, { x: ship.x + ux * from, y: ship.y + uy * from, spread: J.spread * power,
     vx: ship.vx + ux * J.speed * power, vy: ship.vy + uy * J.speed * power });

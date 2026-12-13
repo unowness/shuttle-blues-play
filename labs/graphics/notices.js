@@ -172,9 +172,14 @@ export function createNotices(game) {
     const L = game.lastHudLayout, B = game.hud?.boxes;
     return [...(L?.avoid ?? []), L?.column, L?.quests, L?.radioArea, B?.column, B?.quests, B?.shelf, taskRect()];
   }
+  // Where the ship stands on the screen (the camera's lead and lag stand it off its own place), or nothing before there is a world to ask.
+  function shipOnScreen() {
+    const w = game.world, r = game.renderer;
+    return w?.ship && w.projectX ? { x: w.projectX(r, w.ship.x), y: w.projectY(r, w.ship.y) } : null;
+  }
   function showNotice(n) {
     state.notice = n;
-    if (n?.find && NOTICE_FATES.mode !== 'old') n.paper = placePaper(game.renderer, n, { avoid: paperAvoids() });
+    if (n?.find && NOTICE_FATES.mode !== 'old') n.paper = placePaper(game.renderer, n, { avoid: paperAvoids(), ship: shipOnScreen() });
     if (n) game.announcementEl.textContent = n.sub ? `${n.title} / ${n.sub}` : n.title;
   }
   // A notice put back to stand again: from its start, unpressed.

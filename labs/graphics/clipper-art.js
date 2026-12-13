@@ -52,7 +52,7 @@ function drawPuffs(r, x, y, ca, sa, w, h, t, alpha) {
       const age = t - start - n * P.pair;
       if (age < 0 || age >= P.life) continue;
       let seed = slot * 7 + n;
-      const p = smokePuff({ x: 0, y: 0, vx: 0, vy: 0, angle: 0, radius: 0 }, 0, P.size * (n ? 0.75 : 1), P.life, () => hash(seed += 0.37));
+      const p = smokePuff({ x: 0, y: 0, vx: 0, vy: 0, angle: 0, drawnReach: 0 }, 0, P.size * (n ? 0.75 : 1), P.life, () => hash(seed += 0.37));
       const u = age / P.life, lx = side * (1.1 + P.out * u) * w, ly = (P.back * u + n * 0.3) * h;
       puffs.push({ ...p, x: x + lx * ca - ly * sa, y: y + lx * sa + ly * ca, t: age });
     }

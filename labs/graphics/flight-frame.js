@@ -21,7 +21,7 @@ import { COCKPIT_FX, damageLevel, wearCockpit, shakeOffset, drawPieces, steerLig
 import { keepFrame, startRespawn, respawning, handsOff, drawReboot, drawRisingShip, scrambleOf } from './respawn-fx.js';
 import { createBrokenShip, brokenMix, BROKEN, BROKEN_LOOKS, BROKEN_SMOKES } from './broken-ship.js';
 import { shuttleDamaged } from '../../src/opening.js';
-import { drawContextPlates, shipOverPlate } from './context.js';
+import { drawContextPlates, shipOverPlate, hullHalf } from './context.js';
 import { selectedTask, markedQuests, markShown, boardQuests, followPickedCargo } from '../../src/tasks.js';
 import { menuOpen } from '../../src/interaction.js';
 import { GUIDE_PLATE, noticeRect } from './notice.js';
@@ -34,13 +34,15 @@ import { stepScale, brakeShade } from '../../src/visualScale.js';
 import { jumpSpeedHeld } from '../../src/trick.js';
 import { surfing } from '../../src/drift.js';
 import { guideOf } from '../../src/interface.js';
-import { viewArea } from '../../src/rim.js';
+import { viewArea, RIM } from '../../src/rim.js';
 import { drawRimMarks, playArea } from './rim-marks.js';
 import { noteVisit, drawWorldFlags, FLAGS } from './map-screen.js';
 import { UI } from '../../src/uiGrid.js';
-import { stepLean, drawDust } from './depth.js';
-import { stepKick, putKick, liftKick, nodKick } from './ship-kick.js';
+import { stepLean, drawDust, streakOf } from './depth.js';
+import { stepKick, putKick, liftKick, nodKick, keepKick } from './ship-kick.js';
 import { stepStuntFx, drawStuntFx, deckShift, scaleOf } from './stunt-fx.js';
+import { createPulse, notePulse, stepPulse } from './pulse.js';
+import { createImpact, stepImpact } from './impact.js';
 import { HELM_FX } from './vector-helm.js';
 import { stepHitWarning, warnGauge, warnLamp, drawWarnMark } from './hit-warning.js';
 import { stepSkillHints, settled, heldOn } from '../../src/skillHints.js';
@@ -66,7 +68,8 @@ const scaleShown = (layout) => !!layout && !layout.scooter && (layout.modern ? !
 
 export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, followPixelRatio, followCursor }) {
   const { world, renderer, input, crt, sound, canvas, feedback, ghost, presentation, notices, screens, pause, router, schemes, keyFocus, questBoard,
-    questPlace, radio, charm, tracker, kick, lean, pointer, stuntFx, hitWarning, skillHints, hudSide, menu, clock, framePace, shipScale, persist } = game;
+    questPlace, radio, charm, tracker, kick, lean, pointer, stuntFx, hitWarning, skillHints, hudSide, menu, clock, framePace, shipScale, persist, pulse = createPulse(),
+    impact = createImpact() } = game;
   const hudPlace = game.hud.place;
 
   const pageTime = () => performance.now() / 1000;
@@ -140,10 +143,11 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     const g = world.gravityAt(ship.x, ship.y);
     const gMag = Math.hypot(g.x, g.y);
     if (gMag > 14 && ship.alive) {
-      const a = Math.atan2(g.y, g.x);
+      // (From the hull where the camera draws it: the ship stands off the screen's middle by the camera's lead and its lag.)
+      const a = Math.atan2(g.y, g.x), sx = world.projectX(r, ship.x), sy = world.projectY(r, ship.y);
       for (let i = 1; i <= 4; i++) {
         const rr = (46 + i * 11) * r.zoom;                   // (round the hull as drawn: src/zoom.js)
-        r.glyphNow('·', r.cx + Math.cos(a) * rr, r.cy + Math.sin(a) * rr,
+        r.glyphNow('·', sx + Math.cos(a) * rr, sy + Math.sin(a) * rr,
           ROLES.structure, clamp(gMag / 320, 0.08, 0.7) * (1 - i * 0.14));
       }
     }
@@ -167,6 +171,32 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   function windowArea(r) {
     const L = game.lastHudLayout;
     return L?.modern && L.area ? L.area : playArea(r, { boxes: game.hud.boxes, layout: L });
+  }
+  // FL1 LOOK: the lead the lab flies in place of today's (game.camLook, `?camlead=`), with the room the ship's middle is held in under it
+  // (src/worldDraw.js updateCamera): the room the windows stand in, ended at any block of the interface that stands in it (the notice's
+  // slot; one the pilot dragged there in LAYOUT) on the side of the ship's place that block is on, less the rim's air and the hull's
+  // half, in the world layer's measures (px over the camera's zoom). None: today's lead, held by nothing.
+  // Round 3's CAMERA (`?cam=`, game.cam) flies its own lead in place of either where it has one (NOSE's, SOFT's), with NOSE's lean to a
+  // hunter, none in a talk; STREAKS has none and flies the base's.
+  function camLook(r) {
+    const cam = game.cam, look = cam?.look ?? game.camLook;
+    if (!look) return null;
+    if (cam?.look) look.threat = cam.lean && !game.beat.shown() ? cam.lean : null;
+    const a = windowArea(r), boxes = game.hud.boxes;
+    let x0 = a.x0, x1 = a.x1, y0 = a.y0, y1 = a.y1;
+    for (const id in boxes) {
+      const b = boxes[id];
+      if (!b || !(b.w > 0) || !(b.h > 0) || b.x >= x1 || b.x + b.w <= x0 || b.y >= y1 || b.y + b.h <= y0) continue;
+      // Above or below the ship's place, or beside it: the cut that leaves the larger room (a block over the ship's own place cuts nothing).
+      const over = b.y + b.h <= r.cy, under = b.y >= r.cy, left = b.x + b.w <= r.cx, right = b.x >= r.cx;
+      const ny0 = over ? b.y + b.h : y0, ny1 = under ? b.y : y1, nx0 = left ? b.x + b.w : x0, nx1 = right ? b.x : x1;
+      const byRow = over || under ? (x1 - x0) * (ny1 - ny0) : -1, byColumn = left || right ? (nx1 - nx0) * (y1 - y0) : -1;
+      if (byRow < 0 && byColumn < 0) continue;
+      if (byRow >= byColumn) { y0 = ny0; y1 = ny1; } else { x0 = nx0; x1 = nx1; }
+    }
+    const z = r.zoom || 1, pad = RIM.air + hullHalf(r, world.ship), room = look.room;
+    room.x0 = (x0 + pad) / z; room.x1 = (x1 - pad) / z; room.y0 = (y0 + pad) / z; room.y1 = (y1 - pad) / z;
+    return look;
   }
 
   // Contextual menu. Drawn flat and opaque over the world: no blur, no border
@@ -277,84 +307,121 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     return timed(name, () => textShadowed(r, draw));
   }
 
-  function flightFrame(now) {
-    followPixelRatio();
-    // The camera's height (src/zoom.js; the pilot's −, = and GRAPHICS > CAMERA): the world's layer fitted to the page's measures as they
-    // are now, before the camera follows (a docked station is held in the screen's middle, in units) and the pointer is read.
-    const layer = fitWorldLayer(renderer, game.zoom?.value ?? 1);
-    // H's per-effect profiler goes on and off with the diagnostics (the lab only).
-    diagnostics.follow();
-    // Under the pause the toy's ship is the ship (pause-toy.js): the world's is not drawn while it stands in for it.
-    presentation.shipHidden = (!!pause.state.toy && pause.pauseShown()) || respawning(respawnFx, pageTime());
-    const t0 = performance.now(), gapMs = now - page.last;
-    // The start sets `page.last` after its own work (startFlight), and the first flight frame's timestamp
-    // can be older than that: the browser stamps a frame when it begins, and the start key, with the
-    // sound's 0.3 s first start, is handled inside it. So the frame time never runs backwards: that
-    // frame runs nothing, and the next counts from the start, not from the stale stamp (measured
-    // 2026-10-01: from the stamp it was 275 ms, eight catch-up steps at once).
-    const rawDt = Math.max(0, Math.min(0.25, (now - page.last) / 1000));
-    page.last = Math.max(page.last, now);
-    diagnostics.tick(rawDt);
+  // ----------------------------------------------------------------- the frame ---
+  //
+  // A frame is two parts with one line between them (flightFrame, at the end of this file). `stepFrame` is what the frame changes: the
+  // clock, the keys, the world's steps and the camera after them, the page's effects (the kick, the drift's and the jump's, the warning
+  // ahead, the skills' hints), the frame's events as the radio, the notices and the sound hear them, the saves, the mouse's lean.
+  // `drawFrame` is what it draws, in the order that is the picture: the sky and the world, the flight's labels, each group of the
+  // interface, the windows, the pause, the return's sweep, the cursor, the screen's filter. What of the interface is stepped where the
+  // frame's own layout is known (the hover, the tracker, the charm, MODERN's wear, the cursor) is stepped there, among the drawing, as it
+  // always was: every call stands where it stood when the frame was one function (the refactor of 2026-12-12; the golden master and
+  // tools/stream-identity.mjs hold it to the same canvas calls).
 
+  // What the first part leaves the second (kept, rewritten each frame): the frame's raw time, and the stamps H's log is made of.
+  const frame = { dt: 0, gapMs: 0, t0: 0, tSim: 0, tWorld0: 0 };
+
+  // The steppers' arguments, kept: each object is made once and its fields are set where the frame hands it over (a stepper reads them
+  // as it is called and keeps none), so the frame makes no object for them. LEAN_OUT is the drift's lean, the unit vector out of the turn.
+  const KICK_STILL = { still: false };
+  const KICK_ARGS = { braking: false, vx: 0, vy: 0, still: false, drift: null }, LEAN_OUT = { x: 0, y: 0 };
+  const STUNT_ARGS = { reducedMotion: false, pulse: 0 };
+  const WARN_ARGS = { braking: false, reducedMotion: false, sound, panel: null };
+  const HINT_ARGS = { braking: false, controls: null, warning: null, dt: 0, still: false, frozen: false, scheme: null, screen: null, display: null,
+    held: heldKeys, scale: false };
+  const SLEEP_ARGS = Object.freeze({ after: 0.15 }), SOUND_ARGS = { active: false };
+  const LEAN_ARGS = { calm: false, still: false };
+  const HOVER_ARGS = { reducedMotion: false };
+  const MODERN_FX_ARGS = { share: 0, angle: 0, dt: 0, charmAt: null, charmId: null, wheelAt: null, thrust: 0, retro: 0, reducedMotion: false };
+  const CURSOR_ARGS = { hint: '', flying: false };
+
+  // ------------------------------------------------------ what a frame changes ---
+
+  // The page before the world moves: the pause let go, the pointer's rest, the keys' focus, the game's keys, a tab held, the sector
+  // noted for the map, the sound's sleep, the screens' messages.
+  function stepKeys(now, rawDt) {
     pause.playOnAfterPause();
     // KEYS + CLICKS (labs/graphics/schemes.js): a pointer faded by its own rule sleeps and lets go of what it was over (C0 conflict 5).
     // Then the keys' focus, on the last frame's boxes (labs/graphics/key-focus.js): a quest plate's, a window's walk.
     if (schemes.rests(pointer, now)) cursorSleep(pointer);
     keyFocus.step();
     // The pause let go: the camera carries the world under the toy's ship meanwhile (ship-kick.js carryKick; flightFrame).
-    if (pause.state.leave) { liftKick(world, kick); stepKick(kick, rawDt, { still: feedback.reducedMotion }); putKick(world, kick, renderer.zoom); }
+    if (pause.state.leave) { liftKick(world, kick); KICK_STILL.still = feedback.reducedMotion; stepKick(kick, rawDt, KICK_STILL); putKick(world, kick, renderer.zoom); }
     if (!game.labOpen) router.gameKeys();
     if (screens.tabLocked()) world.holdPause('tab-locked');
     // The map knows the sectors the pilot has been in (the hidden one is never on it).
     if (world.sector && !world.sector.hidden) noteVisit(screens.map, world.sector.id, world.ledger);
     // P's pause, and a tab paused for good, put the sound to sleep, the score too (src/audio.js).
-    sound.sleep((pause.state.keyPause && world.paused && pageTime() > pause.state.soundPreviewUntil) || screens.tabLocked(), 'paused', { after: 0.15 });
+    sound.sleep((pause.state.keyPause && world.paused && pageTime() > pause.state.soundPreviewUntil) || screens.tabLocked(), 'paused', SLEEP_ARGS);
     screens.stepMessages(rawDt);
+  }
 
-    // Fixed timestep: the simulation always advances in equal slices, so the
-    // physics behaves the same on a 60Hz and a 144Hz display. The clock decides how
-    // many slices this frame runs and carries the leftover; the camera moves by the
-    // time those slices covered, so the ship and the view advance together.
-    brakeHands.damp = schemes.scheme() === 'M' ? page.mouseDamp : Boolean(input.damp);
-    if (!world.paused && !game.labOpen) {
-      // (At the opening's slow beat, F3, a frame runs fewer of the world's steps: labs/graphics/opening-focus.js.)
-      // (A talk's beat, labs/graphics/talk-beat.js, slows the world the same way while its line stands.)
-      game.beat.step();
-      const steps = game.beat.steps(game.focus.steps(clock.advance(rawDt)));
-      // A pop-up does not pause the game (SX, 2026-10-02: «давай на паузу игру при поп апах не ставить»): the world flies
-      // on under it, the ship with its controls let go, so the keys a screen reads (arrows, digits) do not fly it.
-      const controls = flown = screens.anyScreen() || game.beat.shown() || handsOff(respawnFx, pageTime()) ? IDLE_CONTROLS : router.flyControls();
-      page.mouseDamp = !!controls.damp;
-      // The kick's camera is the drawing's: the world steps and the camera follows from where it truly is.
-      liftKick(world, kick);
-      for (let i = 0; i < steps; i++) world.step(CONFIG.sim.step, controls);
-      world.updateCamera(layer, clock.frameDt(rawDt) * game.focus.pace() * game.beat.pace());
-      updateShipScale(rawDt);
-      // A drift is not a brake on the camera (it leans out of the turn instead), nor is Space up in a jump.
-      const drifting = world.drift && world.drift.side ? world.drift : null;
-      let lean = null;
-      if (drifting) { const out = Math.atan2(world.ship.vy, world.ship.vx) - drifting.side * Math.PI / 2; lean = { x: Math.cos(out), y: Math.sin(out) }; }
-      if (world.stunts && (world.stuntLog?.landings ?? 0) > page.stuntLandings && !feedback.reducedMotion) nodKick(kick);
-      page.stuntLandings = world.stuntLog?.landings ?? 0;
-      stepKick(kick, rawDt, { braking: !!controls.damp && world.ship.alive && !world.drift && !world.ship.airborne, vx: world.ship.vx, vy: world.ship.vy,
-        still: feedback.reducedMotion, drift: lean });
-      putKick(world, kick, renderer.zoom);
+  // The world's steps under the hands, the camera after them, and the kick the camera is drawn with (only while the world plays).
+  // Fixed timestep: the simulation always advances in equal slices, so the
+  // physics behaves the same on a 60Hz and a 144Hz display. The clock decides how
+  // many slices this frame runs and carries the leftover; the camera moves by the
+  // time those slices covered, so the ship and the view advance together.
+  function stepFlight(rawDt, layer) {
+    // (At the opening's slow beat, F3, a frame runs fewer of the world's steps: labs/graphics/opening-focus.js.)
+    // (A talk's beat, labs/graphics/talk-beat.js, slows the world the same way while its line stands.)
+    game.beat.step();
+    const steps = game.beat.steps(game.focus.steps(clock.advance(rawDt)));
+    // A pop-up does not pause the game (SX, 2026-10-02: «давай на паузу игру при поп апах не ставить»): the world flies
+    // on under it, the ship with its controls let go, so the keys a screen reads (arrows, digits) do not fly it.
+    const controls = flown = screens.anyScreen() || game.beat.shown() || handsOff(respawnFx, pageTime()) ? IDLE_CONTROLS : router.flyControls();
+    page.mouseDamp = !!controls.damp;
+    // The kick's camera is the drawing's: the world steps and the camera follows from where it truly is.
+    liftKick(world, kick);
+    notePulse(pulse, world.ship);
+    for (let i = 0; i < steps; i++) world.step(CONFIG.sim.step, controls);
+    // The steps' blows as the lab's knock answers them (labs/graphics/impact.js; nothing with none of `?rocks=`, `?shots=`, `?tricks=`
+    // and `?meets=`), then their shots, blow and ignition as its pulse does (labs/graphics/pulse.js; nothing with no `?pulse=` and no
+    // `?shots=`): before the kick's own step, so the camera has them this frame.
+    const knocked = stepImpact(impact, world, kick, stuntFx.panel, pageTime(), feedback.reducedMotion);
+    stepPulse(pulse, world, kick, stuntFx.panel, presentation.shipIgnitions, feedback.reducedMotion, knocked);
+    const look = camLook(renderer);
+    world.updateCamera(layer, clock.frameDt(rawDt) * game.focus.pace() * game.beat.pace(), look);
+    updateShipScale(rawDt);
+    // A drift is not a brake on the camera (it leans out of the turn instead), nor is Space up in a jump.
+    const drifting = world.drift && world.drift.side ? world.drift : null;
+    let leanOut = null;
+    if (drifting) { const out = Math.atan2(world.ship.vy, world.ship.vx) - drifting.side * Math.PI / 2; LEAN_OUT.x = Math.cos(out); LEAN_OUT.y = Math.sin(out); leanOut = LEAN_OUT; }
+    if (world.stunts && (world.stuntLog?.landings ?? 0) > page.stuntLandings && !feedback.reducedMotion) nodKick(kick);
+    page.stuntLandings = world.stuntLog?.landings ?? 0;
+    KICK_ARGS.braking = !!controls.damp && world.ship.alive && !world.drift && !world.ship.airborne; KICK_ARGS.vx = world.ship.vx; KICK_ARGS.vy = world.ship.vy;
+    KICK_ARGS.still = feedback.reducedMotion; KICK_ARGS.drift = leanOut;
+    stepKick(kick, rawDt, KICK_ARGS);
+    if (look?.room) keepKick(kick, world.projectX(renderer, world.ship.x), world.projectY(renderer, world.ship.y), look.room, renderer.zoom);
+    putKick(world, kick, renderer.zoom);
+  }
+
+  // The page's effects that answer the world's steps: the drift's and the jump's (stepped at no time while the world stands), the warning
+  // before a heavy hit, the skills' hints.
+  function stepEffects(rawDt) {
+    if (world.stunts) {
+      const dt = world.paused || game.labOpen ? 0 : rawDt;
+      STUNT_ARGS.reducedMotion = feedback.reducedMotion; STUNT_ARGS.pulse = pulse.level;
+      stepStuntFx(stuntFx, world, renderer, dt, STUNT_ARGS);
     }
-    if (world.stunts) stepStuntFx(stuntFx, world, renderer, world.paused || game.labOpen ? 0 : rawDt, { reducedMotion: feedback.reducedMotion });
     if (!world.paused && !game.labOpen) {
-      stepHitWarning(hitWarning, world, { braking: brakeHands.damp && !world.drift, reducedMotion: feedback.reducedMotion, sound, panel: stuntFx.panel });
+      WARN_ARGS.braking = brakeHands.damp && !world.drift; WARN_ARGS.reducedMotion = feedback.reducedMotion; WARN_ARGS.panel = stuntFx.panel;
+      stepHitWarning(hitWarning, world, WARN_ARGS);
       // The skills' one-time hints (src/skillHints.js): each said once in the whole game, by the ship; what was said is the pilot's, saved as it is.
       if (!settled(skillHints, world)) {
-        stepSkillHints(skillHints, world, { braking: brakeHands.damp, controls: flown, warning: hitWarning.threat, dt: rawDt,
-          still: feedback.reducedMotion, frozen: screens.anyScreen(), scheme: schemes.scheme(), screen: screens.open, display: crt?.mode ?? null,
-          held: heldKeys, scale: scaleShown(game.lastHudLayout) });
+        HINT_ARGS.braking = brakeHands.damp; HINT_ARGS.controls = flown; HINT_ARGS.warning = hitWarning.threat; HINT_ARGS.dt = rawDt;
+        HINT_ARGS.still = feedback.reducedMotion; HINT_ARGS.frozen = screens.anyScreen(); HINT_ARGS.scheme = schemes.scheme(); HINT_ARGS.screen = screens.open;
+        HINT_ARGS.display = crt?.mode ?? null; HINT_ARGS.scale = scaleShown(game.lastHudLayout);
+        stepSkillHints(skillHints, world, HINT_ARGS);
         if (skillHints.changed) { skillHints.changed = false; persist('taught'); }
         // A hint its deed ended: the skill is answered (T1).
         if (skillHints.learned) { skillHints.learned = null; sound.play('learned'); }
       }
     }
-    const tSim = performance.now();
+  }
 
+  // The frame's events and what follows them: the radio and the notices, the quests' board, the feedback, the sound, the ghost, the saves,
+  // the return from a wreck, the damaged shuttle's look, a menu dismissed.
+  function stepEvents(rawDt) {
     // The frame's events as the radio hears them, before the notices drain them.
     listenRadio(radio, world.events, pageTime());
     notices.handleEvents();
@@ -363,7 +430,9 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     syncQuestBoard(questBoard, boardQuests(world), notices.outcomes, boardNow);
     listenQuests(radio, questBoard, boardNow);
     feedback.step(world.paused || game.labOpen ? 0 : rawDt);
-    sound.update(world, screens.anyScreen() ? IDLE_CONTROLS : router.hands(), rawDt, { active: !world.paused && !game.labOpen });
+    const hands = screens.anyScreen() ? IDLE_CONTROLS : router.hands();
+    SOUND_ARGS.active = !world.paused && !game.labOpen;
+    sound.update(world, hands, rawDt, SOUND_ARGS);
     ghost.step(world.paused || game.labOpen ? 0 : rawDt);
     saves.tellNotes();
     // An event's notice waits while the game does (P, a screen); a note from the page does not.
@@ -379,7 +448,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       mendCockpit();
       if (!feedback.reducedMotion) startRespawn(respawnFx, pageTime());
     }
-    // A wreck's wait keeps a frame of its own (the copy below, at the frame's end).
+    // A wreck's wait keeps a frame of its own (the copy at the frame's end, drawOver).
     if (!world.ship.alive && page.shipWasAlive) respawnFx.kept = false;
     page.shipWasAlive = world.ship.alive;
     // Back from a wreck it stands mixed and is put back while it cannot be hurt, in place of the blink (labs/graphics/ship-scramble.js). The
@@ -393,17 +462,54 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
 
     // A dismissed menu stays dismissed only for the target it was dismissed for.
     if (world.selected?.id !== menu.forId) { menu.forId = world.selected?.id ?? null; menu.closed = false; }
+  }
 
-    const tWorld0 = performance.now();
+  // What a frame changes, in its order: the frame's time, the page's keys, the world's steps, the effects, the events, the lean.
+  function stepFrame(now) {
+    followPixelRatio();
+    // The camera's height (src/zoom.js; the pilot's −, = and GRAPHICS > CAMERA): the world's layer fitted to the page's measures as they
+    // are now, before the camera follows (a docked station is held in the screen's middle, in units) and the pointer is read.
+    const layer = fitWorldLayer(renderer, game.zoom?.value ?? 1);
+    // H's per-effect profiler goes on and off with the diagnostics (the lab only).
+    diagnostics.follow();
+    // Under the pause the toy's ship is the ship (pause-toy.js): the world's is not drawn while it stands in for it.
+    presentation.shipHidden = (!!pause.state.toy && pause.pauseShown()) || respawning(respawnFx, pageTime());
+    frame.t0 = performance.now(); frame.gapMs = now - page.last;
+    // The start sets `page.last` after its own work (startFlight), and the first flight frame's timestamp
+    // can be older than that: the browser stamps a frame when it begins, and the start key, with the
+    // sound's 0.3 s first start, is handled inside it. So the frame time never runs backwards: that
+    // frame runs nothing, and the next counts from the start, not from the stale stamp (measured
+    // 2026-10-01: from the stamp it was 275 ms, eight catch-up steps at once).
+    const rawDt = frame.dt = Math.max(0, Math.min(0.25, (now - page.last) / 1000));
+    page.last = Math.max(page.last, now);
+    diagnostics.tick(rawDt);
+
+    stepKeys(now, rawDt);
+    brakeHands.damp = schemes.scheme() === 'M' ? page.mouseDamp : Boolean(input.damp);
+    if (!world.paused && !game.labOpen) stepFlight(rawDt, layer);
+    stepEffects(rawDt);
+    frame.tSim = performance.now();
+
+    stepEvents(rawDt);
+
+    frame.tWorld0 = performance.now();
     page.frameDtNow = rawDt;
     // The mouse's lean, none for reduced motion. Under a pop-up it goes on (SX, 2026-10-16: «я бы не делал параллакс внутри окон ... Скорее просто
     // параллакс окна относительно фона должен быть»): the window stands still over the world leaning behind it; until then the lean went back to
     // the middle there. The lab's drawer still calms it.
-    world.lean = stepLean(lean, rawDt, renderer, { calm: game.labOpen, still: feedback.reducedMotion });
+    LEAN_ARGS.calm = game.labOpen; LEAN_ARGS.still = feedback.reducedMotion;
+    world.lean = stepLean(lean, rawDt, renderer, LEAN_ARGS);
     // The text's shadow slides with it, as the world behind the interface does (src/textShadow.js).
     setTextShadowLean(world.lean);
     // What the pointer is over in the world: its window shows (world-pointer.js, drawInteraction).
     stepPointed(world, pointer.inside ? router.worldPointAt(pointer.x, pointer.y) : null);
+  }
+
+  // -------------------------------------------------------- what a frame draws ---
+
+  // The sky, the world on its layer, the dust, and what stands in the world over them (the warning's ring, the map's flags, the ship
+  // coming back up).
+  function drawWorld() {
     renderer.begin();
     presentation.prepare();
     // The stars on the screen as it is, then the world on its layer under the camera's height (src/zoom.js): the stars are infinitely far.
@@ -419,9 +525,10 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       flushing(renderer);
       v.flush();
     });
-    // The dust before the world, near the eye, on the screen as it is.
+    // The dust before the world, near the eye, on the screen as it is; streaked along the course at speed under the lab's RUSH (round 3).
     lap('dust');
-    drawDust(renderer, world, world.lean, world.sector?.hidden ? STAR_PINK[1] : STAR_ROLES[1]);
+    const run = game.cam?.rush ? streakOf(game.cam.run, renderer, world.ship.vx, world.ship.vy, feedback.reducedMotion) : null;
+    drawDust(renderer, world, world.lean, world.sector?.hidden ? STAR_PINK[1] : STAR_ROLES[1], run);
     lap('marks');
     // The flight a step darker behind the interface at the opening's slow beat (F3).
     const beatDim = game.focus.dim();
@@ -438,19 +545,16 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       }
     });
     lap(null);
-    const tWorld = performance.now();
-    // The interface answers the pointer from here on (src/hover.js sinks what is under it, labs/graphics/clicks.js
-    // notes its keys for the clicks): the flight's groups only while no pop-up and no pause stand over them.
-    const hudAnswers = !screens.anyScreen() && !pause.pauseShown();
-    beginNotes();
-    muteNotes(!hudAnswers);
-    hoverFrame(pointer, rawDt, { reducedMotion: feedback.reducedMotion });
-    hoverReach(hudAnswers);
-    // The pointer come onto a button: its breath of a click (U1), at most one in HOVER_SOUND_GAP s.
-    if (hoverEntered() !== null && performance.now() - hoverHeard >= HOVER_SOUND_GAP * 1000) { hoverHeard = performance.now(); sound.play('hover'); }
-    // Each group of the interface drawn once (`group`): this one, the locator, the cockpit, the quests, the labels and arrows in the
-    // flight, the notice.
-    group('overlay', renderer, drawViewportOverlay);
+  }
+
+  // What the interface's parts read of each other this frame (kept, rewritten each frame by the part named): which interface is worn
+  // and where its groups stand (layInterface), the locator's box as drawn (the legacy column, or MODERN), MODERN's own layout and the
+  // cockpit's (drawCockpit).
+  const ui = { scooter: false, modern: false, sides: null, listUser: null, colMoved: false, scopeArgs: null, scopeBox: null, given: null, fitted: false,
+    covered: false, locatorArea: null, modernOut: null, hudLayout: null };
+
+  // The interface the pilot wears and where each of its groups stands this frame, before any is drawn.
+  function layInterface() {
     // The interface the pilot wears (labs/graphics/hud-modern.js, the pause's GRAPHICS > INTERFACE): MODERN draws its own groups in place of
     // the deck, the helmet, the locator's column, the shelf, the radio and the quests below, and the helmet's geometry (the task's line, the
     // notices under it) follows its notch from here on.
@@ -458,21 +562,21 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // of the targets on the rim, an object's window and the skills' hints, and nothing else of the interface, the notices none (SX,
     // 2026-10-16: «когда на самокате едем можешь показывать только руль самоката и метку на карте, вообще никакого интерфейса не надо
     // больше ну и обучение управлением»; the texts too, his answer the same day). The notices age unseen meanwhile (notices.age above).
-    const scooter = flyingLoaner(world) || !!game.shipLook?.scooter?.();
-    const modern = !scooter && game.interface?.style === 'modern';
+    const scooter = ui.scooter = flyingLoaner(world) || !!game.shipLook?.scooter?.();
+    const modern = ui.modern = !scooter && game.interface?.style === 'modern';
     wearNotch(renderer, modern);
     // Where each group stands: the sides' place (labs/graphics/hud-sides.js) and LAYOUT's offset from it. The locator and the shelf under
     // it on one side, the quests and the radio on the other; the quest list is no more under the locator, the shelf is.
-    const sides = sidePlaces(renderer, hudSide.locator);
-    const colUser = offsetOf(hudPlace, 'column'), listUser = offsetOf(hudPlace, 'quests'), shelfUser = offsetOf(hudPlace, 'shelf');
-    const colShift = hudAt.column, listAt = hudAt.list, shelfAt = hudAt.shelf;
+    const sides = ui.sides = sidePlaces(renderer, hudSide.locator);
+    const colUser = offsetOf(hudPlace, 'column'), listUser = ui.listUser = offsetOf(hudPlace, 'quests'), shelfUser = offsetOf(hudPlace, 'shelf');
+    const colShift = hudAt.column, shelfAt = hudAt.shelf;
     colShift.x = sides.column.x + colUser.x; colShift.y = sides.column.y + colUser.y;
-    // (The quest list hangs under the radio: its place is made once the radio is drawn, below.)
+    // (The quest list hangs under the radio: its place is made once the radio is drawn, drawQuestColumn.)
     shelfAt.x = sides.shelf.x + colUser.x + shelfUser.x; shelfAt.y = sides.shelf.y + colUser.y + shelfUser.y;
     // The locator marks the map's flags and each open quest's target (SX: «флажки и цели не отмечаются на мини-локаторе»).
-    const colMoved = colShift.x || colShift.y;
+    ui.colMoved = colShift.x || colShift.y;
     // In two parts: the scope, and its header and legend.
-    const scopeArgs = { reducedMotion: feedback.reducedMotion,
+    ui.scopeArgs = { reducedMotion: feedback.reducedMotion,
       flags: world.flags.map((flag, i) => flag && { flag, ink: FLAGS[i].ink, name: FLAGS[i].name }),
       // (A quest that marks only near its target, the ruin to restore next, rings it only then: src/tasks.js markShown.)
       quests: currentQuests(world).filter((quest) => markShown(world, quest, questBoard)).map((quest) => ({ quest, ink: (QUEST_TONES[questTone(quest)] ?? QUEST_TONES.green).ink })),
@@ -480,21 +584,26 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       look: lookOf(hudPlace, 'column', world.ledger),
       // The selected task (src/tasks.js, the quest list's field): the locator's route and header lead to it.
       task: selectedTask(world, questBoard) };
-    const scopeBox = shifted(locatorBounds(renderer), colShift);
+    // (The locator's own wipe and corner marks stand on this box: the quests are given from the first frame.)
+    ui.scopeBox = shifted(locatorBounds(renderer), colShift);
     // A new pilot has what the opening chapter has given (src/opening.js interfaceGiven): the locator, its legend and the quest list from
     // the first station's dispatch (until then the bearing in the sky and the top banner lead, and the column is empty), the souvenir
     // shelf once it is fitted at B, the pilot's own cockpit with their shuttle (hud.js: SCOOTY JR.'s before it).
     // (A panel given comes in with the beat that says so under the lab's ?focus=F2 and F3: labs/graphics/opening-focus.js.)
-    const given = game.focus.shown(interfaceGiven(world)), fitted = given.column;
+    const given = ui.given = game.focus.shown(interfaceGiven(world));
+    ui.fitted = given.column;
     // While its legend shows under the scope (M), the charm that hangs there is not drawn and answers nothing; the quests
     // and the radio are on the other side and stay (locator.js legendCovers).
-    const covered = game.hudCovered = !modern && !scooter && given.column && legendCovers(renderer);
-    const columnBox = scopeBox;                // (the locator's own wipe and corner marks: the quests are given from the first frame)
-    // The labels and arrows of the flight (an object's window, the marks on the rim, a ghost's label, the feedback),
-    // drawn before the interface, which is the top layer and stands over them whatever they do (SX, 2026-10-07: «почему то пролетают над
-    // интерфейсом, интерфейс у нас выше всех»; until then they were drawn after it, and a window that stood on the deck covered it). They
-    // keep off its boxes: the column as it stands, the quests, the shelf and the radio as the last frame drew them, the notch's line and
-    // the notice as they stand; and the windows keep to the play area between the helmet's floor and the deck's top (rim-marks.js).
+    ui.covered = game.hudCovered = !modern && !scooter && given.column && legendCovers(renderer);
+  }
+
+  // The labels and arrows of the flight (an object's window, the marks on the rim, a ghost's label, the feedback),
+  // drawn before the interface, which is the top layer and stands over them whatever they do (SX, 2026-10-07: «почему то пролетают над
+  // интерфейсом, интерфейс у нас выше всех»; until then they were drawn after it, and a window that stood on the deck covered it). They
+  // keep off its boxes: the column as it stands, the quests, the shelf and the radio as the last frame drew them, the notch's line and
+  // the notice as they stand; and the windows keep to the play area between the helmet's floor and the deck's top (rim-marks.js).
+  function drawLabels() {
+    const { scooter, given, fitted, covered, scopeBox } = ui;
     if (!screens.anyScreen()) {
       const lastLayout = game.lastHudLayout, wasModern = !!lastLayout?.modern;
       const rode = !!lastLayout?.scooter;
@@ -517,11 +626,23 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       // Up in a jump over a menu, the ship is drawn over it (SX's M5+: «если ... перепрыгнуть, то он сверху в нее пролетает»).
       if (shipOverPlate()) inWorld(renderer, (v) => { const s = world.project(v, world.ship.x, world.ship.y); v.drawOver(() => world.ship.draw(v, s.x, s.y)); });
     }
+  }
+
+  // LEGACY's locator column, in two parts (the scope, then its header and legend), where LAYOUT put it; its box as drawn is what H's
+  // panel keeps off (MODERN's own column says its box in drawCockpit).
+  function drawLegacyColumn() {
+    const { scooter, modern, fitted, colMoved, scopeArgs, scopeBox: columnBox } = ui, colShift = hudAt.column;
     const legacyColumn = fitted && !modern && !scooter;
     if (legacyColumn && colMoved) { renderer.ctx.save(); renderer.ctx.translate(colShift.x, colShift.y); }
     if (legacyColumn) wiped('column', columnBox, () => group('scope', renderer, (r) => drawLabTopStrip(r, world, { ...scopeArgs, part: 'scope' })), { offset: colShift });
-    let locatorArea = legacyColumn ? shifted(wiped('column', columnBox, () => group('legend', renderer, (r) => drawLabTopStrip(r, world, { ...scopeArgs, part: 'text' })), { offset: colShift }), colShift) : null;
+    ui.locatorArea = legacyColumn ? shifted(wiped('column', columnBox, () => group('legend', renderer, (r) => drawLabTopStrip(r, world, { ...scopeArgs, part: 'text' })), { offset: colShift }), colShift) : null;
     if (legacyColumn && colMoved) renderer.ctx.restore();
+  }
+
+  // The cockpit under its shake: MODERN's whole interface, or SCOOTY JR.'s handlebar, or LEGACY's deck with the helmet over it and the
+  // shelf; the first flight's keys with it. The frame's layout is what it leaves (`ui.hudLayout`, `game.lastHudLayout`).
+  function drawCockpit(rawDt) {
+    const { scooter, modern, given, covered, scopeArgs } = ui;
     // The cockpit (cockpit-fx.js): glints ride its bars as the ship turns or is jolted; it wears the hull's damage a step
     // each fifth; a worse step shakes the whole cockpit and flings pieces of its bars over it.
     const fxNow = performance.now() / 1000;
@@ -563,10 +684,12 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       const hungId = given.shelf ? hungCharm(world) : null;
       stepCharm(charm, world.ship, world.time, hungId, pageTime(), rawDt, feedback.reducedMotion, MODERN_HOLD);
       charm.shown = false;
-      stepModernFx(game.modernFx, { share: world.ship.alive && world.hullMax > 0 ? world.hull / world.hullMax : 0, angle: world.ship.angle, dt: rawDt,
-        charmAt: game.lastHudLayout?.modern ? game.lastHudLayout.charmAt : null, charmId: hungId,
-        wheelAt: game.lastHudLayout?.modern ? game.lastHudLayout.wheelAt : null, thrust: flown?.thrust ?? 0, retro: flown?.retro ?? 0,
-        reducedMotion: feedback.reducedMotion });
+      const F = MODERN_FX_ARGS;
+      F.share = world.ship.alive && world.hullMax > 0 ? world.hull / world.hullMax : 0; F.angle = world.ship.angle; F.dt = rawDt;
+      F.charmAt = game.lastHudLayout?.modern ? game.lastHudLayout.charmAt : null; F.charmId = hungId;
+      F.wheelAt = game.lastHudLayout?.modern ? game.lastHudLayout.wheelAt : null; F.thrust = flown?.thrust ?? 0; F.retro = flown?.retro ?? 0;
+      F.reducedMotion = feedback.reducedMotion;
+      stepModernFx(game.modernFx, F);
       modernOut = group('modern', renderer, (r) => drawModernHud(r, game, { given, brake: !!brakeHands.damp, lamp: HELM_FX.lamp, stuntScale,
         speed: Math.hypot(world.ship.vx, world.ship.vy), maxSpeed: world.ship.params().maxSpeed, input: flown, now: pageTime(),
         scopeArgs: { flags: scopeArgs.flags, quests: scopeArgs.quests, task: scopeArgs.task }, reducedMotion: feedback.reducedMotion,
@@ -574,8 +697,9 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
         markedIds: markedIds(), pointer: screens.anyScreen() ? null : pointer,
         starterRows: starter ? starterKeysRows(starter.scheme, starter.can, starter.steering) : 0,
         bearingOf: (q) => { const way = courseOf(questNavigation(world, q)); return way ? Math.atan2(way.dy, way.dx) : null; } }));
-      locatorArea = modernOut.column;
+      ui.locatorArea = modernOut.column;
     }
+    ui.modernOut = modernOut;
     // Broken at a wreck (cockpit-fx.js crackShape): each half on its own side of the break, bent.
     const deckCrack = !modern && !scooter && COCKPIT_FX.shake ? crackShape(fxNow, renderer.width, renderer.height) : null;
     // (Its layout only, nothing drawn, while the pilot's cockpit waits for its beat: `header` draws nothing.)
@@ -586,11 +710,11 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       const out = group('cockpit', renderer, (r) => drawScootyDeck(r, world, brakeHands, { reducedMotion: feedback.reducedMotion }));
       return { scooter: true, avoid: out ? [out.box, ...out.keys] : [], deck: null };
     };
-    const hudLayout = scooter ? rideDeck() : modern ? modernOut : deckCrack ? drawCracked(renderer.ctx, deckCrack, renderer.width, renderer.height, () => group('cockpit', renderer, drawDeck))
+    const hudLayout = ui.hudLayout = scooter ? rideDeck() : modern ? modernOut : deckCrack ? drawCracked(renderer.ctx, deckCrack, renderer.width, renderer.height, () => group('cockpit', renderer, drawDeck))
       : wiped('cockpit', whole, () => group('cockpit', renderer, drawDeck), { across: true });
     // The top of the helmet (labs/graphics/helmet.js, S8 V1+): the deck's bar across the top with its notch, shaking with the deck, on
     // its own shadow, the scale of a jump or a drift in its floor (stunt-fx.js scaleOf); the task's line in the notch is the banners'
-    // (steady, below).
+    // (steady, drawWindows).
     if (hudLayout?.deck) group('helmet', renderer, (r) => drawHelmet(r, notices.notch(r), stuntScale));
     // The first flight's keys in the top left corner, until the pilot's first money goes into the ruin (labs/graphics/starter-keys.js);
     // the marks and the windows keep off them.
@@ -612,11 +736,16 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     if (shake.x || shake.y) renderer.ctx.restore();
     if (COCKPIT_FX.shake && !modern && !scooter) drawPieces(renderer.ctx, fxNow);       // (the legacy deck's own pieces)
     game.lastHudLayout = hudLayout;
-    // The quests' column, on the side the locator is not (S3 SWAP; SX, 2026-10-08, «ты радио сделай сверху, а список квестов под ним»):
-    // the radio on top once the opening has given it (src/opening.js interfaceGiven), on the column's top row, where its picture would
-    // reach the cockpit it folds to its row (labs/graphics/radio.js); the quest list under it, a container's inset under its last ink,
-    // on the top row with no radio, from the first frame (the opening gives the quests at once). On the right the plates, the heads and
-    // the radio are drawn mirrored (hud-sides.js quests.mirror). Dragged on its own under the pause, the list keeps its own offset.
+  }
+
+  // The quests' column, on the side the locator is not (S3 SWAP; SX, 2026-10-08, «ты радио сделай сверху, а список квестов под ним»):
+  // the radio on top once the opening has given it (src/opening.js interfaceGiven), on the column's top row, where its picture would
+  // reach the cockpit it folds to its row (labs/graphics/radio.js); the quest list under it, a container's inset under its last ink,
+  // on the top row with no radio, from the first frame (the opening gives the quests at once). On the right the plates, the heads and
+  // the radio are drawn mirrored (hud-sides.js quests.mirror). Dragged on its own under the pause, the list keeps its own offset.
+  // Then a panel just given, marked by its four corners for a moment.
+  function drawQuestColumn() {
+    const { scooter, modern, sides, listUser, given, modernOut, hudLayout, scopeBox: columnBox } = ui, listAt = hudAt.list;
     if (modern) page.radioArea = modernOut.radioArea;
     else page.radioArea = given.radio && !scooter ? group('radio', renderer, (r) => drawRadio(r, radio, radioPlaceNow(hudLayout, sides, listUser), pageTime(),
       { reducedMotion: feedback.reducedMotion })) : null;
@@ -635,6 +764,12 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     for (const [panel, box] of scooter ? [] : modern ? [['column', modernOut.locator]] : [['column', columnBox], ['shelf', hudLayout?.shelf]]) {
       if (box && box.h > 0 && game.focus.marks(panel, { reducedMotion: feedback.reducedMotion })) cornerTile(renderer, inflateBox(box, BEAT_MARK.air), ROLES.textPrimary, BEAT_MARK.arm);
     }
+  }
+
+  // What stands over the flight and its interface: the banners (under a pop-up's dimming, or over everything), the start's job, a talk's
+  // beat, the pop-ups, H's panel, the pause's window; the groups' boxes for the next frame are settled here.
+  function drawWindows(now) {
+    const { scooter, modern, given, modernOut, hudLayout, locatorArea } = ui;
     // An open panel stands over the screen at half its light (CONFIG.view.underPanel).
     // Under a pop-up the notices lie with the flight, under its dimming (SX, 2026-10-02: «нотификации должны быть под картой
     // в смысле слои у них ниже карты под затемнением», then «уведомления под поп апах»); with no screen open they are over
@@ -668,7 +803,33 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     if (!noticeUnder && !scooter) { group('header', renderer, notices.drawTaskPlaced); group('notice', renderer, notices.drawNoticePlaced); }   // over the interface
     // Under P's pause, over everything and the rest dimmed as under a pop-up: the pause's window (labs/graphics/pause.js draw).
     if (pausing) timed('pause', () => pause.draw());
+  }
+
+  // The interface over the world, each group drawn once (`group`) in its order: the well's pointer, the labels and arrows in the flight,
+  // the locator, the cockpit, the quests and the radio, then the windows. It answers the pointer from its first group on (src/hover.js
+  // sinks what is under it, labs/graphics/clicks.js notes its keys for the clicks): the flight's groups only while no pop-up and no
+  // pause stand over them.
+  function drawInterface(now, rawDt) {
+    const hudAnswers = !screens.anyScreen() && !pause.pauseShown();
+    beginNotes();
+    muteNotes(!hudAnswers);
+    HOVER_ARGS.reducedMotion = feedback.reducedMotion;
+    hoverFrame(pointer, rawDt, HOVER_ARGS);
+    hoverReach(hudAnswers);
+    // The pointer come onto a button: its breath of a click (U1), at most one in HOVER_SOUND_GAP s.
+    if (hoverEntered() !== null && performance.now() - hoverHeard >= HOVER_SOUND_GAP * 1000) { hoverHeard = performance.now(); sound.play('hover'); }
+    group('overlay', renderer, drawViewportOverlay);
+    layInterface();
+    drawLabels();
+    drawLegacyColumn();
+    drawCockpit(rawDt);
+    drawQuestColumn();
+    drawWindows(now);
     endNotes();
+  }
+
+  // Over the finished frame: the return's sweep (and the frame kept for it), then the pointer.
+  function drawOver(now, rawDt) {
     // The return's sweep over the finished frame; and the frame kept for it while the ship waits to come back (respawn-fx.js).
     lap('sweep');
     drawReboot(renderer, respawnFx, pageTime());
@@ -678,17 +839,34 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // 36 at 120). None with reduced motion, which has no sweep.
     if (!world.ship.alive && !feedback.reducedMotion && world.ship.respawnIn < 0.3
       && (!respawnFx.kept || world.ship.respawnIn < 2 * (rawDt + CONFIG.sim.step))) keepFrame(respawnFx, canvas);
-    // The pointer over everything, then the finished frame, through the tube when the filter is on.
+    // The pointer over everything.
     lap('cursor');
     followCursor();
-    stepCursor(pointer, now, { hint: canvas.style.cursor || (itemUnder() || pointer.parked ? 'pointer' : ''), flying: !screens.anyScreen() });
+    CURSOR_ARGS.hint = canvas.style.cursor || (itemUnder() || pointer.parked ? 'pointer' : ''); CURSOR_ARGS.flying = !screens.anyScreen();
+    stepCursor(pointer, now, CURSOR_ARGS);
     drawCursor(renderer.ctx, pointer, now);
     lap(null);
+  }
+
+  // What a frame draws, in its order: the world, the interface over it, the sweep and the pointer, then the finished frame through the
+  // tube when the screen's filter is on; the frame's times to H's log.
+  function drawFrame(now) {
+    const rawDt = frame.dt;
+    drawWorld();
+    const tWorld = performance.now();
+    drawInterface(now, rawDt);
+    drawOver(now, rawDt);
     const tCockpit = performance.now();
     timed('screen', () => crt.render());
     const tEnd = performance.now();
-    diagnostics.log(gapMs, tSim - t0, tWorld - tWorld0, tCockpit - tWorld, tEnd - tCockpit, tEnd - t0, framePace.held);
+    diagnostics.log(frame.gapMs, frame.tSim - frame.t0, tWorld - frame.tWorld0, tCockpit - tWorld, tEnd - tCockpit, tEnd - frame.t0, framePace.held);
     frameDone(now);
+  }
+
+  // One frame of the flight: what it changes, then what it draws.
+  function flightFrame(now) {
+    stepFrame(now);
+    drawFrame(now);
   }
 
   return flightFrame;

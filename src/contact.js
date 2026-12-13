@@ -7,6 +7,11 @@
 // which honours invulnerability and the grace second), and, still whole, bounces off it by the closing speed and the bump's
 // restitution with sparks where it met (contact below). A rock's bump is World.bumpShip (it pushes a free rock too and has its own
 // sparks); an NPC is struck before it is bounced off (its sparks are drawn at the hull's speed as it struck).
+//
+// The flight's feel, round 2 (lab switches on the world, `world.feel`; reports/2026-12-13-feel-expressive/direction.md): one table of
+// masses answers every blow (`impulse`: a droid's row and a friendly ship's always did, a rock's under ROCKS in src/hits.js, a
+// pirate's under MEETS in src/encounters.js; a station, a planet and a moored rock are fixed), and under MEETS every row here tells
+// the blow at the size of the hull's change of speed (`hullKnock`, the event `knocked`).
 import { CONFIG } from './config.js';
 import { clamp, hypot2 } from './util.js';
 import { knockDroid } from './droids.js';
@@ -31,12 +36,30 @@ export function impactPoints(closing, kind = 'rock', landed = false) {
 // of it given back (a fixed thing: a rock, a station's body, a planet's surface; a droid and a ship have `knockRestitution`).
 export const rebound = (closing) => closing * (1 + CONFIG.asteroid.bump.restitution);
 
+// The one formula for a blow (the flight's feel, round 2: momentum is the one currency; reports/2026-12-13-feel-expressive/direction.md,
+// section 1): two bodies closing at `closing` u/s along the normal, the hull's mass 1 and the thing's `m`, restitution `e`. The hull's
+// velocity gains this much along the normal out of the thing and the thing's loses it over its mass, so the summed mass times velocity
+// is what it was. A fixed thing (`m` Infinity) gives the whole rebound.
+export const impulse = (closing, m, e) => ((1 + e) * closing) / (1 + 1 / m);
+
+// A blow of the hull told at its size (the event `knocked`, by 'hull'; the page draws it, labs/graphics/impact.js): `dv` u/s the change
+// of the hull's speed in it, along (nx, ny), the way the hull was thrown, where it met `what`. Said only from CONFIG.feel.meets.from
+// u/s: a blow that changes nothing draws nothing, and a hull resting against a thing says nothing. The callers ask it under their own
+// group's switch (`world.feel`).
+export function hullKnock(world, nx, ny, dv, what) {
+  if (!(dv >= CONFIG.feel.meets.from)) return;
+  const ship = world.ship;
+  world.emit('knocked', { sectorId: world.sector.id, x: ship.x - nx * ship.radius, y: ship.y - ny * ship.radius, nx, ny, speed: Math.round(dv), what, by: 'hull' });
+}
+
 // The hull's bounce off a solid thing along (nx, ny), the normal out of it: `back` u/s, the whole rebound unless the thing takes a
-// share; then its sparks and the event the sound listens for (World.shipSparks, `what` the thing).
+// share; then its sparks and the event the sound listens for (World.shipSparks, `what` the thing). Under the flight's feel's MEETS
+// (`world.feel.meets`) the blow is told at its size too (hullKnock).
 export function contact(world, nx, ny, closing, what, back = rebound(closing)) {
   const ship = world.ship;
   ship.vx += nx * back; ship.vy += ny * back;
   world.shipSparks(nx, ny, closing, what);
+  if (world.feel.meets) hullKnock(world, nx, ny, back, what);
 }
 
 // Everything the ship touches this step, in this order; a hole's passage or a wreck ends it.
@@ -105,7 +128,7 @@ export function shipContacts(world) {
       if (!ship.alive) return;
       if (closing <= 0) continue;
       // Knocked apart by their masses: the hull keeps the share the droid's mass leaves it.
-      const j = (1 + CONFIG.asteroid.bump.knockRestitution) * closing / (1 + 1 / D.mass);
+      const j = impulse(closing, D.mass, CONFIG.asteroid.bump.knockRestitution);
       contact(world, nx, ny, closing, 'droid', j);
       knockDroid(dr, -nx * j / D.mass, -ny * j / D.mass, nx, ny);
     }
@@ -164,6 +187,7 @@ export function shipContacts(world) {
       const at = { x: ship.x - hit.nx * ship.radius - hit.x, y: ship.y - hit.ny * ship.radius - hit.y };
       world.fleet.knock(world, hit.walker, -hit.nx * closing * K.share, -hit.ny * closing * K.share, at);
       ship.vx += hit.nx * (back - closing * K.share); ship.vy += hit.ny * (back - closing * K.share);
+      if (world.feel.meets) hullKnock(world, hit.nx, hit.ny, back - closing * K.share, 'npc');
     }
   }
 

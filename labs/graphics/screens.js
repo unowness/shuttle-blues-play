@@ -8,6 +8,7 @@
 // gameKeys). A screen does not pause the flight (SX, 2026-10-02): the world goes on under it with the ship's controls let go. A
 // screen's panel is drawn by its own module; the pause is its own (labs/graphics/pause.js). `game` is the page's (main.js); the
 // long-lived parts it holds are read once here.
+import { CONFIG } from '../../src/config.js';
 import { WORDS_PER_ROW } from '../../src/signPanel.js';
 import { fleetOf, fleetIndexOf, fleetAction } from '../../src/hangarPanel.js';
 import { COLLECTIBLES, WORDS, collectibleDef } from '../../src/progression.js';
@@ -279,8 +280,18 @@ export function createScreens(game) {
     game.persist('charm');
   }
 
+  // The gun `d` away round SHOTS' guns (CONFIG.feel.guns; SX, 2026-12-13), the lab's GUN row, which stands only while SHOTS flies. The
+  // world's own, never saved: nothing is persisted.
+  function nextGunOnCard(d = 1) {
+    const guns = CONFIG.feel.guns;
+    world.gun = cycle(guns.order, world.gun, d);
+    pilotMessage(`GUN / ${guns[world.gun].name}`);
+    sound.play('menu');
+  }
+
   // The switch of the card's band the pointer is on, or null: ← → step it then (the pointer on a row is the focus, as in the pause).
-  const SWITCHES = { paint: () => nextPaintOnCard, cockpit: () => nextCockpitOnCard, look: () => nextLookOnCard, charm: () => nextCharmOnCard };
+  const SWITCHES = { paint: () => nextPaintOnCard, cockpit: () => nextCockpitOnCard, look: () => nextLookOnCard, charm: () => nextCharmOnCard,
+    gun: () => nextGunOnCard };
   function switchUnder() {
     const p = game.pointer;
     if (!p?.inside || pilotUI.editing) return null;
@@ -516,6 +527,8 @@ export function createScreens(game) {
     const box = open.pilot && pilotUI.charmBox;
     return !!box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   };
+  // (The lab's GUN line, under SHOTS: no box without it.)
+  const onGunLine = (x, y) => open.pilot && inBox(pilotUI.gunBox, x, y);
 
   // Each frame: a screen's line of message fades after its time.
   // The task the top banner shows (src/tasks.js focusedTask), where it leads and in its ink, for the map: the same target as the
@@ -616,6 +629,7 @@ export function createScreens(game) {
       pilotUI.cockpitBox = drawn.cockpitBox;
       pilotUI.lookBox = drawn.lookBox;
       pilotUI.charmBox = drawn.charmBox;
+      pilotUI.gunBox = drawn.gunBox;
       pilotUI.tiles = drawn.tiles;
       pilotUI.backs = drawn.backs;
       if (pilotUI.editing) placeNameField();
@@ -646,7 +660,7 @@ export function createScreens(game) {
     if (open.map && !open.help) { const at = mapPoint(map, x, y); return at === 'pick' ? 'pointer' : at === 'drag' ? 'grabbing' : at ? 'crosshair' : ''; }
     return null;
   }
-  const onCardLine = (x, y) => onPaintLine(x, y) || onCockpitLine(x, y) || onLookLine(x, y) || onCharmLine(x, y);
+  const onCardLine = (x, y) => onPaintLine(x, y) || onCockpitLine(x, y) || onLookLine(x, y) || onCharmLine(x, y) || onGunLine(x, y);
 
   // A click at (x, y): the garage's room's, the map's, the card's lines and tiles, the hangar's ships, the sign's words. True when a
   // screen took it or one stands (then nothing under it answers).
@@ -666,6 +680,7 @@ export function createScreens(game) {
     if (onCockpitLine(p.x, p.y)) { nextCockpitOnCard(dir('cockpit')); return true; }
     if (onLookLine(p.x, p.y)) { nextLookOnCard(dir('look')); return true; }
     if (onCharmLine(p.x, p.y)) { nextCharmOnCard(dir('charm')); return true; }
+    if (onGunLine(p.x, p.y)) { nextGunOnCard(dir('gun')); return true; }
     // What the keyboard chooses with its arrows, a click chooses where it is (SX, 2026-10-03: the mouse reaches every element):
     // a tile on the pilot card, a ship in the hangar, and a word of the sign, which a click also adds as ENTER does.
     const hit = (list) => list?.find(({ box: b }) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h) ?? null;

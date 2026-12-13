@@ -142,7 +142,10 @@ function mouseControlsD(mouse, keys, world, r, t) {
   if (!mouse.pull) { steer(); return out; }
   if (airborne) {
     steer();
-    if (Math.abs(off) > ZONES.swing) out.damp = true;
+    // Under the flight's feel's TRICKS (the game's since 2026-12-13) the brake up there is the stomp (src/trick.js), so it is the ground's own brake
+    // gesture, the pointer behind the nose, not the tail's swing past ZONES.swing, which a pointer aiming the next turn crosses in most
+    // jumps (the physics director's consult 2, ruling 5: reports/2026-12-13-feel-expressive/consult-2.md).
+    if (Math.abs(off) > (world.feel?.tricks ? ZONES.behind : ZONES.swing)) out.damp = true;
     return out;
   }
   const v = Math.hypot(ship.vx, ship.vy), course = v > 1 ? Math.atan2(ship.vy, ship.vx) : ship.angle;

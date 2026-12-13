@@ -508,6 +508,11 @@ const WINDOWS = {
   'COCKPIT': 'КАБИНА',
   'CHARM': 'ТАЛИСМАН',
   'NONE': 'НЕТ',
+  // the lab's GUN row under SHOTS (CONFIG.feel.guns): the gun's kind agrees with ПУШКА
+  'GUN': 'ПУШКА',
+  'SINGLE': 'ОДИНОЧНАЯ',
+  'TWIN': 'СПАРЕННАЯ',
+  'SPREAD': 'ВЕЕРНАЯ',
   'card|CARGO RECOVERED': 'ГРУЗОВ ПОДОБРАНО',
   'card|CARGO RESCUED': 'ГРУЗОВ СПАСЕНО',
   'CARGO RESCUED': 'ГРУЗ СПАСЁН',

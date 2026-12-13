@@ -97,14 +97,15 @@ function isStation(world, id) {
 }
 const FORGET = 2;                                   // s of the world's time a window not drawn keeps its memory
 
+// Half the square round the ship's drawing, px on `r` as the camera draws it (src/zoom.js): the hull's reach from its middle.
+export function hullHalf(r, ship) {
+  if (!ship?.alive || !ship.model) return 24;
+  const mt = ship.metrics || ship.measureDrawing(r.cellW, r.cellH);
+  return Math.max(ship.model.width * mt.w, ship.model.height * mt.h) / 2 * (r.zoom ?? 1);
+}
 // The ship's hull on the screen, as the windows keep off it: the square round its drawing.
 function hullBox(r, world) {
-  const ship = world.ship, at = world.project(r, ship.x, ship.y);
-  let half = 24;
-  if (ship?.alive && ship.model) {
-    const mt = ship.metrics || ship.measureDrawing(r.cellW, r.cellH);
-    half = Math.max(ship.model.width * mt.w, ship.model.height * mt.h) / 2 * (r.zoom ?? 1);     // (as the camera draws it, src/zoom.js)
-  }
+  const ship = world.ship, at = world.project(r, ship.x, ship.y), half = hullHalf(r, ship);
   return { at, box: { x: at.x - half, y: at.y - half, w: 2 * half, h: 2 * half } };
 }
 // A box off what `avoid` holds: pushed past it sideways, away from the side of the view it stands at.
@@ -336,7 +337,7 @@ export function drawLabContext(r, world, target, avoid = []) {
 // The hull as it is drawn up in a jump: lifted toward the light and grown (src/trick.js liftOffset, the page's stunt-fx.js); `z` the
 // camera's zoom (src/zoom.js), the lift's units in px.
 function liftedHull(ship, hull, z = 1) {
-  const lift = liftOffset(ship.air ?? 0, ship.radius ?? 0), cx = hull.x + hull.w / 2 + lift.dx * z, cy = hull.y + hull.h / 2 + lift.dy * z;
+  const lift = liftOffset(ship.air ?? 0, ship.drawnReach ?? 0), cx = hull.x + hull.w / 2 + lift.dx * z, cy = hull.y + hull.h / 2 + lift.dy * z;
   return { x: cx - hull.w / 2 * lift.grow, y: cy - hull.h / 2 * lift.grow, w: hull.w * lift.grow, h: hull.h * lift.grow };
 }
 

@@ -55,7 +55,7 @@ export const CHASSIS = {
     retro: 650,            // 520 until SX, 2026-10-08 («думаю в целом кораблю стоит тормозить чуть резче», «Я про тормоз когда типо задним
                            // ходом тормозишь»): every hull's retro a quarter up
     turnRate: 3.4,        // rad / s at full deflection
-    turnAccel: 16,        // how quickly the turn rate is reached
+    turnAccel: 16,        // how quickly the turn rate is reached, 1/s; how quickly it is let go is LAB.turnStop's, below (the same today)
     drag: 0.16,           // per second
     damperDrag: 2.6,      // per second, while the brake (SPACE) is held
     maxSpeed: 1200,        // 1,500 until 2026-10-04, 1,000 and then 850 until 2026-10-05, 800 and then 900 until 2026-10-06, 999 until 2026-12-02 (above)
@@ -250,6 +250,86 @@ CHASSIS.loaner = {
 
 export const DEFAULT_CHASSIS = 'standard';
 
+// What a lab link or a check may set in place of the chassis's own numbers, in one object (three until 2026-12-12: ACCEL, TURN and
+// TRY_BODIES). Each field stands here at the game's own value and the game's page writes none: the lab's one writer is
+// labs/graphics/feel-switches.js, as its link asks, and a check that sets a field puts it back. One object for every world of a page,
+// and in Node for every page of a process: a page puts it back to the game's own before it reads its link (ownLab, below), so a page
+// made after another never flies what that one's link asked.
+//   curve      the push by speed (thrustShare, below); false is the even push, a check's alone
+//   turnStop   how quickly the STANDARD lets its turn rate go, 1/s (turnStopOf, below); 32, twice its start's, since 2026-12-13
+//   bodies     a body to try in place of a row of LOOK_BODIES, by chassis and then by the drawing's file id (bodyRadius, below); none
+//   swing      CONTROL's swing of the nose, a set's (CONTROL, below): null, the hull's own turn rate at every speed and its own stop
+//   keel       CONTROL's keel under the engine, a share of the speed across the nose a second (src/shipStep.js keelStep): 0, none
+//   brake      CONTROL's bite of the brake, a set's: null, the hull's own drag under the brake and no floor
+const labOwn = () => ({ curve: true, turnStop: 32, bodies: { standard: {} }, swing: null, keel: 0, brake: null });
+export const LAB = labOwn();
+export function ownLab() { Object.assign(LAB, labOwn()); }
+
+// The nose's stop, apart from its start (FL2 STOP of the physics direction, reports/2026-12-12-physics-direction.md: «нос останавливается с
+// рукой»; the game's 32 since 2026-12-13). `turnAccel` has always both started and stopped the nose, so the nose ran on after the
+// key: 10.5 degrees after a held turn, and 6.5 was the smallest step a tap of two frames gave, wider than a pirate 800 u off
+// (probes/02-turn.mjs). `LAB.turnStop` is how quickly the STANDARD lets its turn rate go, 1/s as its `turnAccel` is: the nose eases at it
+// where the hands ask no turn or the other way (the key let go, the other key, a steer swung past its mark), and at `turnAccel`
+// otherwise (Ship.step): a steer asking the same way, only less, is left as it was tuned (with the stop there too, the pointer and
+// SCREEN came onto a mark 90 degrees round a fifth later: 0.48 -> 0.57 s). Every other hull and look stops in the same proportion to
+// its own `turnAccel` (turnStopOf), so each keeps its character. 32 is the game's since took the flight's feel into the game on 2026-12-13 («Да, вносим»), LIGHT's of
+// round 1); 16, the STANDARD's own `turnAccel`, one number both ways, was the game's until then.
+// The lab's `?turnstop=16 | 48` (labs/graphics/feel-switches.js) sets it; a check sets it and puts it back. Measured on MODERN
+// (probes/11-turnstop.mjs; reports/2026-12-12-feel-sim.md has the rest), the run-on after a held turn and the smallest tap's turn:
+//   16   10.5 and 6.5 degrees      32   4.5 and 3.8      48   2.4 and 3.0
+// With CONTROL's swing laid (below) the stop is the swing's where that is quicker, so the quicker nose never runs on further.
+export const turnStopOf = (P) => P.turnAccel * (Math.max(LAB.turnStop, LAB.swing?.stop ?? 0) / CHASSIS.standard.turnAccel);
+
+// CONTROL, round 3 of the flight's feel (the physics director's spec, reports/2026-12-13-feel-round3/direction.md, section 5): the
+// hand's power to change the momentum, paid in momentum. Lab levers, `LAB`'s, laid by labs/graphics/feel-switches.js; nothing of it is
+// the game's until SX has flown it. SX, 2026-12-13: «немножко контроля не хватает»; asked where, «Нос поворачивается вяло», «Сносит
+// инерцией», «Трудно точно встать». Three levers in two sets, CRISP (the director's pick) and TIGHT:
+//   swing  the nose's rate is the hull's own times a share, `rest` at a stand falling to `fast` at `from` u/s and over (swingShare);
+//          what is over 1 comes in over `over` s of the turn held one way (Ship.turnHeld), on a smoothstep, so a tap turns as today.
+//          The nose's stop is `stop` (1/s, as LAB.turnStop, and never slower than it: turnStopOf), so the quicker nose does not run on
+//   keel   while the engine pushes, the hull's speed across its nose is taken off at `keel` a second times the spool: thrown away, not
+//          turned along, so a turn under W costs speed and a straight run nothing. Not without W, in a drift or on its way out, in the
+//          air, nor jolted; with cargo in tow its rate is shared by the mass towed (src/shipStep.js keelStep, keelRate)
+//   brake  the brake's `drag` (1/s; 2.6 is the STANDARD's own `damperDrag`) and its `floor`, the least it takes, u/s2, down to a dead
+//          stand (Ship.step). Not in a drift: the drift's glide never brakes
+// Every hull and look takes the same shares of its own numbers: the swing of its turn rate, the stop by its `turnAccel` (turnStopOf),
+// the brake by its `damperDrag`. `from` and the keel are the same for every hull. Measured on MODERN, today at LIGHT's stop of 32, by
+// the round's probe (reports/2026-12-13-feel-round3/probes/01-control.mjs) flown on these levers; checks/feel-control.mjs holds the
+// rules:
+//                                                                             today   CRISP   TIGHT
+//   a half turn at a stand, s                                                  0.98    0.78    0.66
+//   a quarter turn under W from 929 u/s: the course on the new heading after, s 6.43    1.53    1.09
+//     and the slowest on the way, u/s                                           929     758     664
+//   the brake held from 1,200 u/s to a stand, s                                2.70    1.27    0.91
+export const CONTROL = Object.freeze({
+  crisp: Object.freeze({
+    swing: Object.freeze({ rest: 1.35, fast: 1.1, from: 600, over: Object.freeze([0.06, 0.22]), stop: 44 }),
+    keel: 0.9,
+    brake: Object.freeze({ drag: 2.6, floor: 300 }),
+  }),
+  tight: Object.freeze({
+    swing: Object.freeze({ rest: 1.7, fast: 1.25, from: 600, over: Object.freeze([0.06, 0.22]), stop: 56 }),
+    keel: 1.8,
+    brake: Object.freeze({ drag: 3.4, floor: 480 }),
+  }),
+});
+
+// The levers laid by set: `set` a set's name (or none), and each lever by itself a set's name over it (or none: the set's). A lever no
+// set names is the game's own. The lab's one writer of them (labs/graphics/feel-switches.js); ownLab puts them back.
+export function layControl({ set, swing = set, keel = set, brake = set } = {}) {
+  LAB.swing = CONTROL[swing]?.swing ?? null;
+  LAB.keel = CONTROL[keel]?.keel ?? 0;
+  LAB.brake = CONTROL[brake]?.brake ?? null;
+}
+
+// The swing's share of a hull's turn rate at `speed` u/s with the turn held one way for `held` s: 1 with no swing laid, and 1 for the
+// turn's first `over[0]` s whatever is laid.
+export function swingShare(speed, held, S = LAB.swing) {
+  if (!S) return 1;
+  const most = S.rest + (S.fast - S.rest) * Math.min(1, speed / S.from);
+  return 1 + (most - 1) * smoothstep((held - S.over[0]) / (S.over[1] - S.over[0]));
+}
+
 export function resolveChassis(id) {
   return CHASSIS[id] || CHASSIS[DEFAULT_CHASSIS];
 }
@@ -272,9 +352,25 @@ export const LOOK_BODIES = Object.freeze({
   standard: Object.freeze({ modern: 61, 'scooty-jr': 33 }),
 });
 
-// The body of `chassis` in the drawing whose file id is `drawingId` (null for a drawing without one).
-export function bodyRadius(chassis, drawingId) {
+// A body to try in place of a row above: `LAB.bodies`, shaped as the table is (FL5 FORGIVE of the physics direction,
+// reports/2026-12-12-physics-direction.md; for SX to fly, nothing of it picked). MODERN's 61 u is a circle round its drawing's farthest
+// corners, while the drawing is 41.7 u to a side: a touch counts with up to 19 u of open space seen between the hull and a rock. The
+// lab's `?body=52 | 46` puts MODERN's number there (labs/graphics/feel-switches.js); the table and its rule (checks/art.mjs) stay as they
+// are, and the game, which lays nothing there, reads the table alone. What each number would make of the rule, and everything that
+// follows `Ship.radius`: reports/2026-12-12-feel-sim.md.
+
+// How far the drawing whose file id is `drawingId` reaches from its pivot on `chassis`, u: its row of the table, which is that very
+// measure (checks/art.mjs), or the chassis's own body for a hull or a drawing with no row (SX's CLIPPER on the STANDARD, 44 u). The
+// number a drawing is laid out by (the jump's lift and shade, the smoke off the tail, a hint's place by the hull), whatever body is
+// tried or taken: no body tried in the lab reaches it.
+export function drawnReach(chassis, drawingId) {
   return LOOK_BODIES[chassis.id]?.[drawingId] ?? chassis.colliderRadius;
+}
+
+// The body of `chassis` in the drawing whose file id is `drawingId` (null for a drawing without one): the one tried, or the drawing's
+// reach.
+export function bodyRadius(chassis, drawingId) {
+  return LAB.bodies[chassis.id]?.[drawingId] ?? drawnReach(chassis, drawingId);
 }
 
 // How a hull flies in the drawing it wears, where a look has a character of its own (SX, 2026-12-02, of CLIPPER: «Кораблю Клипер давай
@@ -338,11 +434,10 @@ export function speedStep(speed, maxSpeed, chassis = CHASSIS[DEFAULT_CHASSIS]) {
 // уже медленнее набираться». The lab's A2 FIRM START and A3 STRONG MIDDLE flew beside A1; they went with the J and the lab's `?accel=`
 // once SX had picked (docs/playbook/movement-feel.md has all four).
 export const THRUST_SHAPE = Object.freeze({ lo: 0.35, hi: 1, mid: 0.6 });
-// `curve` false is the even push, the same at every speed: the game never sets it; checks set it to measure something else on it (the
-// tether's mass, a limp).
-export const ACCEL = { curve: true };
+// `LAB.curve` false is the even push, the same at every speed: the game never sets it; checks set it to measure something else on it
+// (the tether's mass, a limp).
 export function thrustShare(speed, top, pull = 0) {
-  if (!ACCEL.curve) return 1;
+  if (!LAB.curve) return 1;
   const S = THRUST_SHAPE;
   return Math.max(S.lo + (S.hi - S.lo) * smoothstep(speed / (S.mid * top)), Math.min(1, S.lo + pull));
 }

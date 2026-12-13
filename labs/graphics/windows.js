@@ -49,8 +49,9 @@ const NAME_COLS = 14;                       // the name field's columns: a name'
 // SX's sketch W-ORG R3 (2026-10-16, labs/graphics/organism.js; before it his V5 ONE PAGE of 2026-10-13): the ladder's L, 960 x 720, two panes.
 //   the pilot's (`left` columns): the name with its N RENAME beside it; the ship flown drawn in a square as tall as its four figures beside it
 //   (its class and its role went: SX, «я бы удалил ... сделал бы там компактнее»); the four switches (PAINT, COCKPIT, LOOK, CHARM, each VALUE ‹ ›:
-//   a click steps one, on its ‹ back, and ← → step the one under the pointer); the collection, each part its name and its count over a row of
-//   squares across the column (SX: «на всю ширину», «4/12 без пробелов»); the tallies; the JOURNEY at the foot, the share of it all.
+//   a click steps one, on its ‹ back, and ← → step the one under the pointer; in the lab, under SHOTS, a fifth, GUN); the collection, each
+//   part its name and its count over a row of squares across the column (SX: «на всю ширину», «4/12 без пробелов»); the tallies; the JOURNEY
+//   at the foot, the share of it all.
 //   the collection's: SOUVENIRS and their count, two shelves of six true squares, the gap between them `S` across and down (SX: «в два раза
 //   меньше отступ»), the chosen one a whole white line, the others dashes; each souvenir's ink centred in its square and sized to one visual
 //   weight on whole pixels at its art's own cell (src/souvenirArt.js balancedCells), no more than `inner` of the side; under them the chosen
@@ -94,7 +95,8 @@ function shareRow(win, p, Y, name, count, share, countInk = INK.label) {
 
 // `ui`: the screens registry's pilotUI ({ selected, editing, message, lore }). Returns the boxes the registry reads: `nameBox` (where the name
 // field stands while the name is typed: on the name), `paintBox`, `cockpitBox`, `lookBox`, `charmBox` (the switches' rows, a click steps
-// them, as P, K, L and J do) and `backs` (each one's ‹, a click on it steps back), `tiles` ([{ index, box }], a click chooses), and the window's `box`.
+// them, as P, K, L and J do), `gunBox` (the lab's GUN row under SHOTS, null without it) and `backs` (each one's ‹, a click on it steps
+// back), `tiles` ([{ index, box }], a click chooses), and the window's `box`.
 export function drawPilotCard(r, world, ui) {
   const win = new Win(r, { size: CARD.size, panes: [CARD.left, { fill: true }], keyFirst: [true, false], id: 'card' }).place().sheet();
   const { cw, m, cap } = win, P = world.pilot, j = journey(world), dpr = r.dpr || 1, [a, b] = win.panes;
@@ -133,6 +135,9 @@ export function drawPilotCard(r, world, ui) {
     ['look', 'INTERFACE', lookById(P.look)?.name ?? 'NOW', 'look', P.look],
     ['charm', 'CHARM', hung ? COMPACT_NAMES[hung.id] ?? hung.label : 'NONE', 'charm', hung?.id ?? null],
   ];
+  // GUN, the lab's while its SHOTS flies (`world.feel.shots`; SX, 2026-12-13: «в карточку пилота разные слоты для пушек»): the world's
+  // gun (CONFIG.feel.guns), nothing new on it ever. Without SHOTS the card is the game's four rows.
+  if (world.feel.shots) switches.push(['gun', 'GUN', (CONFIG.feel.guns[world.gun] ?? CONFIG.feel.guns.single).name, 'gun', null]);
   const backs = {};
   switches.forEach(([id, label, said, kind, worn], i) => {
     const Y = a.y(k + i), value = fitText(said, a.cols - len(label) - 6), row = win.rowBox(a.cx, a.cxr, Y);
@@ -213,7 +218,7 @@ export function drawPilotCard(r, world, ui) {
   else win.foot([{ key: back, words: 'CLOSE', id: 'key:back' }], [{ key: '← → ↑ ↓', words: 'CHOOSE', id: 'key:choose', quiet: true }],
     { message: ui.message ? { text: ui.message, ink: INK.text } : null });
   return { nameBox, paintBox: win.boxes.get('paint') ?? null, cockpitBox: win.boxes.get('cockpit') ?? null, lookBox: win.boxes.get('look') ?? null,
-    charmBox: win.boxes.get('charm') ?? null, backs, tiles, box: win.box, boxes: win.boxes, layout: CARD };
+    charmBox: win.boxes.get('charm') ?? null, gunBox: win.boxes.get('gun') ?? null, backs, tiles, box: win.box, boxes: win.boxes, layout: CARD };
 }
 
 // ================================================================================================================================

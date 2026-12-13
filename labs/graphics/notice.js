@@ -296,14 +296,15 @@ export const PAPER = Object.freeze({ tilt: Object.freeze([2, 8]), clear: 110, ed
 
 // Where a find's paper lands on a screen `r` (its middle `cx`, `cy`), how it is turned (`angle`, rad: positive turns its right end down),
 // and the way it flies off (`away`, a unit on the screen). `area` { x0, x1, y0, y1 } where it may stand (the flight's view under the
-// notch by default), `avoid` the interface's boxes it keeps off (the locator's column, the quests, the gauges ...), `rng` the look's own
-// dice (Math.random: nothing of the world's). A place that keeps off everything is taken; with none in `PAPER.tries`, the one that
-// covers least.
-export function placePaper(r, notice, { area = null, avoid = [], rng = Math.random } = {}) {
+// notch by default), `avoid` the interface's boxes it keeps off (the locator's column, the quests, the gauges ...), `ship` where the
+// ship stands on the screen ({ x, y }; its own place, `r.cx`, `r.cy`, when none is given: the camera's lead and lag stand it off that),
+// `rng` the look's own dice (Math.random: nothing of the world's). A place that keeps off everything is taken; with none in
+// `PAPER.tries`, the one that covers least.
+export function placePaper(r, notice, { area = null, avoid = [], ship: at = null, rng = Math.random } = {}) {
   const { w, h } = railSize(r, noticeBanner(notice)), W = r.width, H = r.height, mx = W / 2, my = H / 2, E = PAPER.edge;
   const view = r.view ?? { x: 0, y: 0, w: W, h: H };
   const A = area ?? { x0: E, x1: W - E, y0: Math.max(noticeTop(r), view.y + E), y1: view.y + view.h - E };
-  const shipX = r.cx ?? mx, shipY = r.cy ?? my, C = PAPER.clear;
+  const shipX = at?.x ?? r.cx ?? mx, shipY = at?.y ?? r.cy ?? my, C = PAPER.clear;
   const ship = { x: shipX - C, y: shipY - C, w: 2 * C, h: 2 * C }, keep = [ship, ...avoid.filter(Boolean)];
   const covered = (b) => keep.reduce((n, k) => n + Math.max(0, Math.min(b.x + b.w, k.x + k.w) - Math.max(b.x, k.x)) * Math.max(0, Math.min(b.y + b.h, k.y + k.h) - Math.max(b.y, k.y)), 0);
   let best = null;

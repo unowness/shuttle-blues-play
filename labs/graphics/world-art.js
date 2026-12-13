@@ -1034,7 +1034,19 @@ export function createWorldPresentation(world, settings) {
   // in the roles' inks and the pilot's paint. The motion steps by the world's own clock,
   // so it holds still while the game is paused.
   const motion = createShipMotion();
+  // What the exhaust is stepped with (labs/graphics/ship-motion.js stepShipMotion's input), kept: nothing made a frame.
+  const MOTION_INPUT = { thrust: false, retro: false, turn: 0, brake: false, speed: 0, ignite: false, top: 0 };
   let motionAt = null;
+  // The pilot's ship's painter (airDrawn's `draw`), made once: the renderer it paints on (`paintOn`, set as the ship is drawn; the
+  // painter is called within that draw, never after it) and its options are kept and rewritten, so nothing is made a frame.
+  let paintOn = null;
+  const PAINT = { docked: false, reducedMotion: false, shade: 1, brake: 1, braking: false, scramble: null };
+  const paint = (ship, x, y) => {
+    const inks = flownShipInks(world, ship.thrusting || ship.retroing);
+    PAINT.docked = !!world.docked; PAINT.reducedMotion = api.reducedMotion; PAINT.shade = api.shipShade; PAINT.brake = api.shipShade;
+    PAINT.braking = api.shipBraking; PAINT.scramble = api.shipScramble;
+    drawPilotShip(paintOn, ship, x, y, motion, inks.ink, inks.paint, PAINT);
+  };
   attach(world.ship, function (r, sx, sy) {
     if (!this.alive) { motionAt = null; return; }
     if (api.shipHidden) return;
@@ -1045,18 +1057,16 @@ export function createWorldPresentation(world, settings) {
     // brake are not. A station's dive and rise (src/docking.js) ask none.
     const driven = !!world.home || !!world.berth;
     const flying = !world.docked || driven;
-    stepShipMotion(motion, {
-      thrust: flying && this.thrusting, retro: flying && this.retroing, turn: flying && !driven ? this.turnInput || 0 : 0,
-      brake: flying && !driven && this.braking && speed > 30, speed,
-    }, dt);
+    MOTION_INPUT.thrust = flying && this.thrusting; MOTION_INPUT.retro = flying && this.retroing;
+    MOTION_INPUT.turn = flying && !driven ? this.turnInput || 0 : 0;
+    MOTION_INPUT.brake = flying && !driven && this.braking && speed > 30; MOTION_INPUT.speed = speed;
+    // (FL3 PULSE, the page's `pulse`: the ignition's flash from 1, the longer exhaust at the top from 2; the thrusts begun from nothing told back.)
+    MOTION_INPUT.ignite = api.pulse >= 1; MOTION_INPUT.top = api.pulse >= 2 ? this.params().maxSpeed : 0;
+    stepShipMotion(motion, MOTION_INPUT, dt);
+    api.shipIgnitions = motion.ignitions;
     // The first leg's damaged shuttle smokes (labs/graphics/broken-ship.js), under the hull.
     const smoke = api.shipSmoke;
     if (smoke) { stepBrokenSmoke(smoke.state, this, now, smoke.style); drawBrokenSmoke(r, smoke.state, this, sx, sy, smoke.style); }
-    const paint = (ship, x, y) => {
-      const inks = flownShipInks(world, ship.thrusting || ship.retroing);
-      drawPilotShip(r, ship, x, y, motion, inks.ink, inks.paint, { docked: !!world.docked, reducedMotion: api.reducedMotion, shade: api.shipShade,
-        brake: api.shipShade, braking: api.shipBraking, scramble: api.shipScramble });
-    };
     // Diving into a station's dock or out of it, and rising (src/docking.js, labs/graphics/dock-fx.js): grown or shrunk, sunk, faded;
     // not drawn at all while it is under the station.
     const docking = world.berth && !world.home ? shipDockLook(dockLook(world), { reducedMotion: api.reducedMotion }) : null;
@@ -1070,6 +1080,7 @@ export function createWorldPresentation(world, settings) {
         brake: api.shipShade });
       return;
     }
+    paintOn = r;
     airDrawn(this, sx, sy, paint);
   });
   // Up in a jump, or squashed by its contact (src/trick.js): lifted, grown, folded by a figure, in the drawing's pose for the air where it
@@ -1156,6 +1167,9 @@ export function createWorldPresentation(world, settings) {
     shipScramble: null,
     // Set by the page each frame: the damaged shuttle's smoke ({ state, style }, labs/graphics/broken-ship.js), or null.
     shipSmoke: null,
+    // Set by the page: FL3 PULSE's level (labs/graphics/pulse.js), and told back to it: the thrusts the exhaust has seen begin from nothing.
+    pulse: 0,
+    shipIgnitions: 0,
     prepare() { world.asteroids.forEach(asteroid); world.pirates.forEach(pirate); },
     captureSprite(id, raw) { if (SPRITE_ART[id]) originals.set(id, structuredClone(raw)); },
     refresh() {

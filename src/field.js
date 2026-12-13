@@ -13,7 +13,7 @@ import { mapAreasIn, MAP_PLACEMENT, sampleArea } from './mapContentConfig.js';
 // The field's numbers (chat W2, 2026-10-04; SX, after flying: «мало камней мало астероидов ... очень много пустоты ... свободное
 // место должно быть, но пустоту надо тоже заполнять ... астероидами»).
 //   refillClear  a rock put back is at least this far from the ship (keepField below): out of every window's sight at the highest
-//                camera (CONFIG.camera.unseen, 2,200; 1,900 while the camera had one height)
+//                camera (CONFIG.camera.unseen, 2,400 with the camera SOFT's lead; 2,200 before it, 1,900 while the camera had one height)
 //   density      the sector's count is its layout's (src/sectors.js `rocks`, SX's number on his map) at `density` times the layout's
 //                density: 3, measured (a rock in a 1512 x 860 view about half the flying time on the start's routes, where it was a
 //                quarter; tools/start-dangers.mjs keeps most routes' lines clear); 4.5 since SX, 2026-10-06: «асероидов и нпс маловато»
@@ -134,9 +134,18 @@ export function stepRocks(world, dt) {
 // only the ship met. Now two rocks are held apart by their outlines along the line between them and bounce off each other by their
 // masses, and a station's body (src/stations.js contact, its float's turn and drift included) holds a rock out and turns it back.
 // About 10,000 pairs a step in a field of 142, each ruled out by its box first: no allocation.
+//
+// The chain (the flight's feel, round 2, ROCKS; `world.feel.rocks`, the game's since 2026-12-13:
+// reports/2026-12-13-feel-expressive/direction.md, section 2; CONFIG.feel.rocks): a rock the pilot's side threw (`shovedAt`: the
+// hull's bump, a stomp's ring) carries the blow on for `live` s. Where it and another rock close at `shatter` u/s or more, the
+// lighter of the two (of two alike, the thrown one) is broken as any break is (World.breakAsteroid: its drop, its dust, its pieces),
+// after the pairs are done, and the blow is told (`knocked`, by 'rock': where they touched, the thrown rock's way, the closing
+// speed). The pieces of a rock were not thrown: a chain is one link long unless the hull throws again.
+const SHATTERED = [];
 export function meetRocks(world, dt) {
   const rocks = world.asteroids, n = rocks.length, M = FIELD.meet, wrap = world.topology.mode === WRAP;
   const ease = Math.min(1, M.ease * dt);
+  const chain = world.feel.rocks, C = CONFIG.feel.rocks, now = world.time;
   for (let i = 0; i < n; i++) {
     const a = rocks[i], ra = a.radius * 1.2;
     for (let j = i + 1; j < n; j++) {
@@ -159,10 +168,26 @@ export function meetRocks(world, dt) {
       b.x += nx * push * sb; b.y += ny * push * sb;
       const closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
       if (closing <= 0) continue;
+      if (chain && closing >= C.shatter && (now - a.shovedAt < C.live || now - b.shovedAt < C.live)) {
+        // `a` is the thrown one (of two thrown, the later), going along the normal; else `b`, going against it. A moored rock is
+        // never the lighter.
+        const thrown = a.shovedAt >= b.shovedAt, lighter = ma < mb || (ma === mb && thrown) ? i : j;
+        if (!SHATTERED.includes(lighter)) {
+          SHATTERED.push(lighter);
+          const at = a.radiusAt(th - a.angle), way = thrown ? 1 : -1;
+          world.emit('knocked', { sectorId: world.sector.id, x: a.x + nx * at, y: a.y + ny * at, nx: nx * way, ny: ny * way, speed: Math.round(closing), what: 'rock', by: 'rock' });
+        }
+      }
       const k = closing * (1 + M.bounce);
       a.vx -= nx * k * sa; a.vy -= ny * k * sa;
       b.vx += nx * k * sb; b.vy += ny * k * sb;
     }
+  }
+  // The chain's breaks, from the highest index down so the others' stand (a break takes its rock out and puts its pieces at the end).
+  if (SHATTERED.length) {
+    SHATTERED.sort((p, q) => q - p);
+    for (const index of SHATTERED) world.breakAsteroid(index);
+    SHATTERED.length = 0;
   }
   holdOutOfStations(world, rocks, null, M.bounce);
 }

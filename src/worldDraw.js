@@ -81,7 +81,12 @@ function skyDisc(world, r, k, x, y, radius, soft = 0, core = 0) {
 class WorldDrawing {
   // -------------------------------------------------------------- camera ---
 
-  updateCamera(r, dt) {
+  // `look`: a lead to fly in place of CONFIG.camera's (FL1 LOOK: one of CONFIG.camera.leads, the page's choice, the lab's `?camlead=`),
+  // with the `room` the ship's middle is held in on `r` ({ x0, y0, x1, y1 } in `r`'s measures: the sky between the interface less the
+  // hull's reach, labs/graphics/flight-frame.js). What the camera is asked to lead by, the boss's lean with it, is cut to what leaves
+  // the ship at the room's edge once the follow's own lag is counted, so however far a lead reaches, the hull does not go under the
+  // interface, and the cut puts no step in the camera's way (it follows what is asked as ever). None: today's lead, held by nothing.
+  updateCamera(r, dt, look = null) {
     const ship = this.ship;
     // Docked, the camera holds the station in the screen's middle (SX, 2026-10-15: «когда корабль в доке, станция должна находится в
     // центре экрана, как и гараж ... камера должна плавно и естественно приводить нас к центру экрана»), easing there and back at the
@@ -98,24 +103,54 @@ class WorldDrawing {
       return;
     }
     const d = this.delta(ship.x, ship.y, this.cam.x, this.cam.y);
-    const lead = CONFIG.camera.lead;
-    let lx = clamp(ship.vx * lead, -CONFIG.camera.leadMax, CONFIG.camera.leadMax);
-    let ly = clamp(ship.vy * lead, -CONFIG.camera.leadMax, CONFIG.camera.leadMax);
+    // The lead: the velocity times `lead` s, at most `leadMax` u an axis; a `round` one at most `leadMax` u long, the same every way.
+    // A lead with a `nose` (round 3's NOSE, CONFIG.camera.leads.nose: the lab's `?cam=`) adds `nose` u along the hull's heading before
+    // the sum is held so: the view goes where the nose points, at a stand too.
+    const L = look ?? CONFIG.camera, lead = L.lead, most = L.leadMax;
+    let lx = ship.vx * lead, ly = ship.vy * lead;
+    // (A `noseAt` grows the nose's part with the speed, `noseRest` of it at a stand (none if unset) and all of it from `noseAt` u/s:
+    // SOFT's and MID's.)
+    if (L.nose) {
+      const rest = L.noseRest ?? 0;
+      const n = L.nose * (L.noseAt ? rest + (1 - rest) * Math.min(1, Math.hypot(ship.vx, ship.vy) / L.noseAt) : 1);
+      lx += Math.cos(ship.angle) * n; ly += Math.sin(ship.angle) * n;
+    }
+    if (L.round) { const len = Math.hypot(lx, ly); if (len > most) { lx *= most / len; ly *= most / len; } }
+    else { lx = clamp(lx, -most, most); ly = clamp(ly, -most, most); }
     // In the boss's fight the camera leans toward it (CONFIG.boss.camera): at its range it would stand at the edge of a 1280 x 960 view.
     const boss = this.boss && !this.boss.defeated ? this.boss : null;
     if (boss) {
       const C = CONFIG.boss.camera, to = this.delta(boss.x, boss.y, ship.x, ship.y), len = Math.hypot(to.x, to.y);
       const k = len > C.far ? 0 : Math.min(C.lean, C.max / (len || 1));
       lx += to.x * k; ly += to.y * k;
+    } else if (look?.threat && this.pirates.length) {
+      // NOSE's lean to a hunter (CONFIG.camera.threat; the page hands it with the look, none in a talk): toward the nearest pirate
+      // within `far`, as toward the boss, `lean` of the way and at most `most` u.
+      const C = look.threat, topo = this.topology;
+      let tx = 0, ty = 0, near = Infinity;
+      for (const p of this.pirates) {
+        const px = topo.dx(p.x, ship.x), py = topo.dy(p.y, ship.y), len = Math.hypot(px, py);
+        if (len < near) { near = len; tx = px; ty = py; }
+      }
+      const k = near > C.far ? 0 : Math.min(C.lean, C.most / (near || 1));
+      lx += tx * k; ly += ty * k;
     }
     const k = clamp(CONFIG.camera.follow * dt * 60, 0, 1);
+    // The room. The camera stands behind what it is asked by the ship's way in `lag` s (the follow's own: a step of `k` every `dt`), so
+    // the ship stands `lx - ship.vx * lag` before its place on `r`: that is what is held between the room's edges, and never asked past
+    // the ship's own place. Held so, a frame that starts with the ship in the room ends with it there, whatever the ship does.
+    const room = look?.room;
+    if (room && k > 0) {
+      const lag = (1 - k) / k * dt, bx = ship.vx * lag, by = ship.vy * lag;
+      lx = clamp(lx, Math.min(0, r.cx - room.x1) + bx, Math.max(0, r.cx - room.x0) + bx);
+      ly = clamp(ly, Math.min(0, r.cy - room.y1) + by, Math.max(0, r.cy - room.y0) + by);
+    }
     this.cam.x += (d.x + lx) * k;
     this.cam.y += (d.y + ly) * k;
     if (this.topology.mode === WRAP) {
       this.cam.x = wrapTo(this.cam.x, this.width);
       this.cam.y = wrapTo(this.cam.y, this.height);
     }
-    void r;
   }
 
   // The 3 x 3 sectors round the ship's, [dy + 1][dx + 1], this one in the middle and a closed or missing one null.
@@ -761,7 +796,14 @@ class WorldDrawing {
     lap('clouds');
     drawClouds(this, r);
     lap('rocks');
-    for (const a of this.asteroids) a.draw(r, this.projectX(r, a.x), this.projectY(r, a.y));
+    // A struck rock, pirate or droid is drawn as the page's look of it says while it stands struck (`struckLook`, lent by the lab's
+    // IMPACT, labs/graphics/impact.js: white a moment, its drawing held where it was struck; null in every other frame and in the game).
+    const struck = this.struckLook;
+    for (const a of this.asteroids) {
+      const k = struck ? struck(a, r) : null;
+      if (k) a.draw(k.white ?? r, this.projectX(r, a.x) + k.dx, this.projectY(r, a.y) + k.dy);
+      else a.draw(r, this.projectX(r, a.x), this.projectY(r, a.y));
+    }
 
     // Caches float and turn (CONFIG.cache.float), drawn a little up or down of where they are.
     lap('finds');
@@ -817,7 +859,9 @@ class WorldDrawing {
     for (const dr of this.droids) {
       const s = this.project(r, dr.x, dr.y);
       if (!r.onScreen(s.x, s.y, 120)) continue;
-      drawDroid(passedOver(this, r, dr, s.x, s.y, dr.radius), dr, s.x, s.y, t);
+      const k = struck ? struck(dr, r) : null;
+      if (k) drawDroid(passedOver(this, k.white ?? r, dr, s.x + k.dx, s.y + k.dy, dr.radius), dr, s.x + k.dx, s.y + k.dy, t);
+      else drawDroid(passedOver(this, r, dr, s.x, s.y, dr.radius), dr, s.x, s.y, t);
       if (Math.hypot(dr.x - this.ship.x, dr.y - this.ship.y) < HAIL_REACH * 2.5) {
         const label = tr(DROID_CAPTION[dr.kind]), w = Array.from(label).length * r.cellW * (r.textScale ?? 1);
         r.text(label, s.x - w / 2, s.y + droidFootprint(dr).model.height * r.cellH * CONFIG.droids.scale * 0.5 + r.cellH, CONFIG.hud.color, 0.9);
@@ -875,7 +919,9 @@ class WorldDrawing {
     for (const p of this.pirates) {
       const s = this.project(r, p.x, p.y);
       drawPirateCues(this, r, p, s);
-      p.draw(r, s.x, s.y);
+      const k = struck ? struck(p, r) : null;
+      if (k) p.draw(k.white ?? r, s.x + k.dx, s.y + k.dy);
+      else p.draw(r, s.x, s.y);
     }
     // What rules took out of the world, beamed out where it was (src/vanish.js).
     drawVanishing(this, r);
@@ -896,6 +942,8 @@ class WorldDrawing {
       r.glyphRot(bc.trailGlyph, s.x - (b.vx / speed) * back, s.y - (b.vy / speed) * back,
         heading, color, alpha * bc.trailAlpha);
     }
+    // The muzzle's flash, where the page lends one (FL3 PULSE, labs/graphics/pulse.js drawMuzzle): with the bolts, over them.
+    if (this.muzzleFlash) this.muzzleFlash(r);
 
     lap('cargo');
     // Diving into a station's dock and rising with the hull (src/docking.js; the page's `cargoShade`, labs/graphics/world-art.js): as
@@ -905,10 +953,10 @@ class WorldDrawing {
     if (cargoShade > 0.01) {
       const c = CONFIG.cargo;
       const ship = this.project(r, this.ship.x, this.ship.y);
-      if (this.ship.airborne) { const lift = liftOffset(this.ship.air, this.ship.radius); ship.x += lift.dx; ship.y += lift.dy; }
+      if (this.ship.airborne) { const lift = liftOffset(this.ship.air, this.ship.drawnReach); ship.x += lift.dx; ship.y += lift.dy; }
       const rear = this.ship.drawnRear();
       // Lifted after the hull in a jump (src/trick.js cargoHeight), toward the light and grown as the hull is (LIFT).
-      const up = this.stunts?.trick ? liftOffset(cargoHeight(this), this.ship.radius) : null;
+      const up = this.stunts?.trick ? liftOffset(cargoHeight(this), this.ship.drawnReach) : null;
       // The front end of each tether: the back of the DRAWN hull (it reaches further back than the anchor), then each container's tail.
       let to = { x: ship.x - Math.cos(this.ship.angle) * rear, y: ship.y - Math.sin(this.ship.angle) * rear };
       let anchor = anchorOf(this.ship);

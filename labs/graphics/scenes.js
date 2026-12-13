@@ -50,7 +50,35 @@ export const SCENES = {
   // The cargo snake (2026-12-02): beside AXLE (DRY DOCK, J-04), the snake filled with jobs for stations in reach (takeSnake).
   snake: { label: 'Cargo snake', sector: 'sector-j04', stationId: 'station-drydock-j04', snake: true,
     fixture: 'A scene jump beside AXLE with a snake of cargos for stations in reach, hitched one behind another; the mark leads to the nearest.' },
+  // The proving ground (the flight's feel, round 2; PROVING and stageProving below): the open ground with a lane for each of its groups.
+  proving: { label: 'Proving ground', sector: 'sector-j04', point: OPEN, proving: true,
+    fixture: 'Open ground cleared of the field, a lane for each group of the flight\'s feel: rocks to punt ahead, a droid and a fixed rock to the left, a row of rocks and two BRUTEs to the right, a ring of rocks to land in far ahead.' },
 };
+
+// The proving ground's staging (reports/2026-12-13-feel-expressive/direction.md, section 7: SX could not name what round 1 had changed,
+// so each group of round 2 has its subject in front of the ship within a few seconds). Every place is (u along the scene's nose, u to
+// its right); a rock is its tier (CONFIG.asteroid.tiers: 0 big, 1 middle, 2 small) at its tier's own radius, at rest, with no spin.
+//   clear    every rock of the field within this many u of the ship is taken out (the field puts rocks back only out of sight)
+//   rocks    ROCKS: a small rock to punt, a middle one behind it for the chain, then a big one to ram
+//   meets    MEETS: a droid, and a moored big rock as the thing that does not give
+//   shots    SHOTS: three big rocks in a row across the way
+//   pirates  who comes by themselves when no step of the lab's deck says who: the two BRUTEs of the spec's SHOTS lane
+//   ring     TRICKS: six small and two middle rocks (`middles`: which of the eight, the two at the run's sides) on a circle of `radius`
+//            u, its middle empty, `out` u from the ship, turned half a step so the run in passes between two of them: a small rock's
+//            outline and the hull's body leave about 150 u clear in its middle, so a landing there lands on nothing
+//   lanes    each lane's bearing off the scene's nose, rad, to the right positive: where the ship's nose is laid when the lab's deck
+//            (labs/graphics/feel-switches.js FEEL_DECK) stands on a step of that lane; with no deck the nose is the scene's
+// The ring stands on a bearing of its own, between the rocks' lane and the droid's: straight behind the rocks' lane, where the spec
+// drew it, the run up to it is through those rocks.
+export const PROVING = Object.freeze({
+  clear: 3200,
+  rocks: Object.freeze([[2, 450, 0], [1, 770, 0], [0, 1400, 0]]),
+  meets: Object.freeze({ droid: Object.freeze([700, -450]), fixed: Object.freeze([0, 1100, -700]), stay: 60 }),
+  shots: Object.freeze([[0, 1000, 500], [0, 1000, 800], [0, 1000, 1100]]),
+  pirates: Object.freeze(['brute', 'brute']),
+  ring: Object.freeze({ radius: 260, out: 2300, count: 8, middles: Object.freeze([1, 5]) }),
+  lanes: Object.freeze({ rocks: 0, meets: Math.atan2(-450, 700), shots: Math.atan2(800, 1000), tricks: -0.26 }),
+});
 
 // The wallet of a fresh lab pilot, and the floor the pirate buttons top it up to.
 export const LAB_CREDITS = 240;
@@ -105,12 +133,18 @@ function arrivalCamera(renderer, ship, focus, radiusX, radiusY) {
   };
 }
 
+// The scene a world was last jumped to (none: it never was): what the lab's deck asks, a step of it being a visit in the proving ground.
+const VISITED = new WeakMap();
+export const sceneOf = (world) => VISITED.get(world) ?? null;
+
 // Lab-only teleport. Progress survives; bullets, loose drops and transient
 // flight effects do not. The caller must also clear its Input, menus, feedback,
 // ghost playback and visual-scale state, which are not owned by World.
-export function visitScene(world, renderer, id) {
+// `staging`: the proving ground's, as the lab's deck stands ({ lane, pirates }, stageProving below); no other scene reads it.
+export function visitScene(world, renderer, id, staging = null) {
   const scene = SCENES[id];
   if (!scene) throw new RangeError(`Unknown graphics lab scene: ${id}`);
+  VISITED.set(world, id);
   const of = (v) => (typeof v === 'function' ? v(world) : v), stationId = of(scene.stationId);
   world.loadSector(sectorById(of(scene.sector)), { announce: false });
   // Do not carry the previous sector's free rocks through a lab teleport.
@@ -190,6 +224,7 @@ export function visitScene(world, renderer, id) {
   // The normal field stays active, with the usual clear spawn around the ship.
   world.spawnAsteroids(world.sector.asteroids);
   if (scene.oil) stageOil(world);
+  if (scene.proving) stageProving(world, staging ?? {});
   return { id, sectorId: world.sector.id, focus: { x: focus.x, y: focus.y }, fixture: scene.fixture };
 }
 
@@ -203,6 +238,40 @@ function takeSnake(world) {
     if (!L.hasRoom()) break;
     if (free(c) && world.acceptContract(c)) bound.add(c.to);
   }
+}
+
+// The proving ground staged round the ship as the scene's jump left it (PROVING above): the field cleared, the four lanes laid along
+// the scene's nose, the hull whole and the tank full, no pirate or droid of before. `lane`: the one the ship's nose is laid to (none:
+// the scene's own nose, along the rocks' lane); `pirates`: the kinds that come by themselves (PROVING.pirates unless a step of the
+// lab's deck names its own, or none: a step that is not about them flies without, so nothing shoots at a pilot punting rocks). A lab
+// fixture: the rocks' outlines are the page's chance, the droid's look and the pirates' places the world's own.
+function stageProving(world, { lane = null, pirates = PROVING.pirates } = {}) {
+  const P = PROVING, ship = world.ship, u = ship.angle, ux = Math.cos(u), uy = Math.sin(u);
+  const at = (ahead, right) => ({ x: ship.x + ux * ahead - uy * right, y: ship.y + uy * ahead + ux * right });
+  world.asteroids = world.asteroids.filter((a) => Math.hypot(a.x - ship.x, a.y - ship.y) >= P.clear);
+  let seed = 4100;
+  const rock = (tier, x, y, moored = false) => {
+    const a = new Asteroid(x, y, tier, ++seed, Math.random);
+    a.radius = CONFIG.asteroid.tiers[tier].radius; a.vx = a.vy = 0; a.angVel = 0;
+    if (moored) a.moored = true;
+    world.asteroids.push(a);
+  };
+  for (const [tier, ahead, right] of [...P.rocks, ...P.shots]) { const p = at(ahead, right); rock(tier, p.x, p.y); }
+  const fixed = at(P.meets.fixed[1], P.meets.fixed[2]);
+  rock(P.meets.fixed[0], fixed.x, fixed.y, true);
+  const turn = P.lanes.tricks, middle = at(Math.cos(turn) * P.ring.out, Math.sin(turn) * P.ring.out);
+  for (let i = 0; i < P.ring.count; i++) {
+    const a = u + turn + ((i + 0.5) / P.ring.count) * Math.PI * 2;
+    rock(P.ring.middles.includes(i) ? 1 : 2, middle.x + Math.cos(a) * P.ring.radius, middle.y + Math.sin(a) * P.ring.radius);
+  }
+  world.hull = world.hullMax; world.hullGrace = 0; world.fuel = world.fuelTank;
+  world.pirates.length = 0; world.encounter = null; world.droids.length = 0;
+  // The droid stays where it is put: a route of the one stop, `stay` rests long (it leaves when its route is done, src/droids.js).
+  const stop = at(P.meets.droid[0], P.meets.droid[1]);
+  spawnDroid(world, { kind: 'repair', at: stop, route: Array.from({ length: P.meets.stay }, () => stop), silent: true });
+  if (pirates?.length) world.spawnPirates(pirates.length, { types: [...pirates] });
+  // (A cargo in tow, if the save carries one, is hung again behind the nose as it is laid.)
+  if (lane && Object.hasOwn(P.lanes, lane) && P.lanes[lane]) { ship.angle = u + P.lanes[lane]; world.cargo = null; world.updateCargo(0); }
 }
 
 // Two scatters as a broken rock throws them (World.releaseDrop), ahead of the ship: half a fuel unit a drop

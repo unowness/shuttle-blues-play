@@ -55,7 +55,7 @@ export const DAMAGE = Object.freeze({ damaged: [0, 3, 6, 10, 16], broken: [0, 0,
 // A blow to the hull (SX, the same evening: «придай ей больше тряски при столкновениях, особенно сильных»): the cockpit is
 // thrown `base` px and `perPoint` more for each hull point lost, at most `max`, dying away over `time` s plus `timePerPoint`
 // for each point; and a burst of `burst` sparks plus `burstPerPoint` a point (at most `burstMax`) from the bars, for `burstLife` s.
-const KNOCK = Object.freeze({ base: 2, perPoint: 1.1, max: 15, time: 0.45, timePerPoint: 0.04, rate: 37,
+export const KNOCK = Object.freeze({ base: 2, perPoint: 1.1, max: 15, time: 0.45, timePerPoint: 0.04, rate: 37,
   burst: 4, burstPerPoint: 2, burstMax: 30, burstLife: 0.7 });
 // A failing hull trembles (SX: «после 30 хп и ниже уже постепенно начинается потяска этой панели»): from `from` of the hull
 // down, the cockpit shakes all the time, `start` px at once (on whole pixels, a twitch now and then) and up to `max` px at

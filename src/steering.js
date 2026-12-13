@@ -10,7 +10,7 @@
 // SCREEN's rule:
 //   the nose   turned toward the direction at the chassis' turn rate: the turn input held to ±1 (src/ship.js turns at `turnRate` times
 //              it), from a steer proportional to the angle left and damped on the hull's own turning speed, the mouse's gain and
-//              damping (labs/graphics/mouse-flight.js STEER); checks/steering.mjs measures it on every chassis
+//              damping (labs/graphics/mouse-flight.js STEER); checks/flight.mjs measures it on every chassis
 //   the push   along the nose, once it points within `cone` of the direction: 50 degrees. Wider than the 45 between a key and the
 //              diagonal beside it, so a second key put down or lifted never cuts a burning engine (its spool would fall and start again
 //              from its floor, src/ship.js); narrow enough that most of the push goes the asked way (cos 50 = 64 % at the cone's edge, all
@@ -31,7 +31,7 @@ import { readGameplay, writeGameplay } from './prefs.js';
 export const STEERINGS = Object.freeze(['tank', 'screen']);
 export const STEERING_NAMES = Object.freeze({ tank: 'TANK', screen: 'SCREEN' });
 export const DEFAULT_STEERING = 'tank';
-export const fitSteering = (v) => (STEERINGS.includes(v) ? v : DEFAULT_STEERING);
+const fitSteering = (v) => (STEERINGS.includes(v) ? v : DEFAULT_STEERING);
 
 // Kept with the GAMEPLAY settings (src/prefs.js PREFS.gameplay, `steering`): TANK unless SCREEN was kept.
 export const readSteering = (store) => fitSteering(readGameplay(store).steering);

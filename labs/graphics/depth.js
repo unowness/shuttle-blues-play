@@ -112,7 +112,9 @@ function makeDust(D) {
   }));
 }
 
-export function drawDust(r, world, lean, ink) {
+// `run` (round 3's RUSH, the lab's `?cam=rush`; streakOf below): each mote drawn as a dotted run of `n` glyphs along (ux, uy), the way
+// it came from on the screen, each `gap` px on and fainter; none (null) is today's dust.
+export function drawDust(r, world, lean, ink, run = null) {
   const D = CONFIG.depth?.dust;
   if (!D?.count) return;
   if (!dust || dust.length !== D.count) dust = makeDust(D);
@@ -125,5 +127,18 @@ export function drawDust(r, world, lean, ink) {
     const y = r.cy + wrapCentered(s.ny * tile - cam.y * D.parallax, tile) + ly * depth;
     if (!r.onScreen(x, y)) continue;
     r.glyphNow(s.ch, x, y, ink, s.alpha, s.size);
+    if (run) for (let k = 1; k < run.n; k++) r.glyphNow(s.ch, x + run.ux * run.gap * k, y + run.uy * run.gap * k, ink, s.alpha * (1 - k / run.n), s.size);
   }
+}
+
+// RUSH's dust streaks (CONFIG.camera.rush.streak): at the hull's velocity (vx, vy) u/s, how long each mote's run is and which way it
+// lies on `r` (behind the mote as the sky streams past: along the course), written into `out` and handed back; null under the speed
+// it starts at, and with reduced motion.
+export function streakOf(out, r, vx, vy, still = false) {
+  const S = CONFIG.camera.rush.streak, v = Math.hypot(vx, vy);
+  if (still || !(v >= S.from)) return null;
+  out.n = 1 + Math.round(S.most * Math.min(1, (v - S.from) / S.span));
+  if (out.n < 2) return null;
+  out.ux = vx / v; out.uy = vy / v; out.gap = S.gap * r.cellW;
+  return out;
 }

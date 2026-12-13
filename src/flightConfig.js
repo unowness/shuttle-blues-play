@@ -22,7 +22,7 @@ export const FLIGHT = {
     // How long a ship that has come back from a wreck cannot be hurt, s, the same for every pilot (PLAN C1, 2026-10-03; it was
     // 2.4 s with reduced motion and 2.4 + the reboot's length without it, because the page added the return's time only when it
     // played it). The 3.925 is `invulnTime` and the return's 1.525 s (labs/graphics/respawn-fx.js respawnLength: the sweep up to
-    // the ship's rise and the rise itself), so the ship is still untouchable as it comes up; checks/wreck-respawn.mjs holds the
+    // the ship's rise and the rise itself), so the ship is still untouchable as it comes up; checks/collisions.mjs holds the
     // two together. Reduced motion may skip the animation, never the protection. Set by the world (World.step, the respawn).
     respawnInvuln: 3.925,
     // Every `every` hull points lost knock `parts` of the hull's own glyphs off it (src/debris.js chipHull; SX's item 9, 2026-10-04:
@@ -92,14 +92,12 @@ export const FLIGHT = {
   //              course follows the nose with a lag of `lag` s; the speed kept (no scrub, bite, hop or coast drag; the throttle still
   //              pushes along the nose), and a brake's bite in the `refund.window` s before the turn key given back over `refund.time`
   //              s. The charge is the angle the course turned (`tiers`, rad: the notch's scale). Let go: the course caught `caught` of
-  //              the way onto the nose over `exit` s from the glide's own turn (a grip that fades, at most `catchMost` 1/s), no push, no
-  //              reflex. No brake's look or hiss (`surf`).
-  // The way out is every drift's (src/drift.js endDrift, stepDriftPush): a blow of more than `blow` u/s in a step ends it where it is,
-  // so a bounce off a rock is never turned back into it. Its push (`boost` by tier, `flat`: the tier's whatever the drift cost; `back`)
-  // and the tail's counter-flick (`reflex`, over `reflexSpan` of the way out) were the earlier drifts' and are none in G1. PRO
-  // (GAMEPLAY, `pro`): each tier opens a window of `gate` s; let go in it for the whole push, `link` more for each link of the combo
-  // (a new drift within `chain` s of a clean exit), up to `links`; outside it `late` of it. G1 pays no push, so that part of PRO
-  // changes nothing.
+  //              the way onto the nose over `exit` s from the glide's own turn (a grip that fades, at most `catchMost` 1/s), no push.
+  //              No brake's look or hiss (`surf`).
+  // The way out (src/drift.js endDrift, stepDriftPush): a blow of more than `blow` u/s in a step ends it where it is, so a bounce
+  // off a rock is never turned back into it; its state is held `exitHeld` of `exit`. The earlier drifts' push by tier, the tail's
+  // counter-flick over its span of the way out and PRO's gate, links and chain, none of which G1 ever reached, were cut on SX's word,
+  // 2026-12-12 («Да, вырезать»); the push's history, with his words on each drift, is in docs/decisions/2026-10.md.
   // NORMAL and PRO (the pause's DRIFT row; SX, 2026-10-07: «режим про пусть будет таким же а не про наоборот помягче вход и выход из
   // дрифта, побольше контроля в дрифте, чтобы поменьше было столкновений», then «в нормальном дрифте еще не ускоряй так сильно
   // корабль при дрифте можно чуть чуть»): PRO flies G1 as it is; NORMAL, the default, flies it with `normal` laid over it
@@ -120,14 +118,25 @@ export const FLIGHT = {
     start: 300,
     keep: 150,
     turning: 0.25,          // a turn input this strong counts as turning (the keys give 1, the pointer's steer less)
-    side: 20 * DEG,         // a slide past this has a side (the camera's lean, the console; PRO's links)
+    side: 20 * DEG,         // a slide past this has a side (the camera's lean, the console)
     blow: 60,               // u/s of change in one step that only a blow gives (the throttle gives 6.5): it ends the way out
-    reflexSpan: [0.55, 1.45], // the reflex's time in the way out, in `exit`s: most at the catch's end, gone 0.45 of it after
-    pro: { gate: 0.35, link: 0.25, late: 0.5, chain: 0.6, links: 4 },
+    exitHeld: 1.45,         // the way out's state is held this many `exit`s (the catch is over at 1): a blow or a jump ends it until then
     presets: {
-      G1: { code: 'G1', name: 'GLIDE', kind: 'glide', steer: 1.2, steerIn: 0.2, maxSlide: 70 * DEG, lag: 0.7,
-        refund: { window: 0.12, time: 0.15 }, tiers: [25 * DEG, 50 * DEG, 80 * DEG], boost: [0, 0, 0, 0], flat: true, back: 0,
-        exit: 0.5, caught: 0.7, catchMost: 4, reflex: 0, surf: true, throttle: 1,
+      G1: { code: 'G1', name: 'GLIDE', steer: 1.2, steerIn: 0.2, maxSlide: 70 * DEG, lag: 0.7,
+        refund: { window: 0.12, time: 0.15 }, tiers: [25 * DEG, 50 * DEG, 80 * DEG],
+        exit: 0.5, caught: 0.7, catchMost: 4, surf: true, throttle: 1,
+        // The drift under a cargo, and the jump out of a drift (FL4 CARRY of the physics direction, reports/2026-12-12-physics-direction.md;
+        // the carry the game's since 2026-12-13, the hop not). The glide keeps the hull's speed, but a towed cargo is turned onto the new course by the
+        // tether alone, and what that takes is the hull's: a held drift with a MEDIUM or a LARGE from 830 u/s lost 23 % of its speed in a
+        // second and half or more in two (probes/08b-tow-drift.mjs), against SX's «И тормозить не надо». `carry` is the share of the
+        // tether's pull against the hull's course given back to the hull while a drift is held (src/drift.js carryPull, at the pull itself
+        // in src/tow.js); the pull across the course stays, so the cargo still drags the tail and swings wide. It gives back a loss, never
+        // a gain: nothing once the hull is at the speed it came into the drift with. 0.6 is the game's since 2026-12-13 (SX took round 1's
+        // LIGHT into the game), 0 until then; the lab's `?towcarry=0 | 0.9`.
+        // `hop`: a jump pressed while a drift is held is taken at once and ends the drift, as a jump on the way out of one always has
+        // (src/trick.js takeOff); false is the game's, where the press waits `trick.motion.buffer` s for the drift to end and is dropped
+        // (src/shipStep.js stepStunts); the lab's `?drifthop=on`. Measured: reports/2026-12-12-feel-sim.md, probes/12-carry.mjs.
+        carry: 0.6, hop: false,
         // NORMAL softened (SX, 2026-10-15: «нажимаешь дрифт, и тебя как-то резко кидает с инерции, сворачивает. Очень быстро, очень
         // неожиданно. Не ощущается, как тягучий дрифт ... мега ускорение ... И тормозить не надо, просто это должен быть такой плавный
         // угол ... перебор какой-то есть в кривой»): it was steer 1.3, steerIn 0.35, maxSlide 60 deg, lag 0.35, exit 0.7, caught 0.9, the
@@ -179,6 +188,20 @@ export const FLIGHT = {
     airDrag: 1,
     wobble: 0.85,
     swing: { angle: 35 * DEG, stiffness: 320, damping: 14 },
+    // The stomp (the flight's feel, round 2, behind `world.feel.tricks`; reports/2026-12-13-feel-expressive/direction.md, section 4;
+    // the game's since 2026-12-13): the brake pressed in the air, `from` s after the take-off at the soonest, brings the hull
+    // down at once, and its landing is a blow on the ground itself: a ring that throws everything within `radius` u outward by its
+    // mass. Under `least` u/s of landing speed there is no ring and no dive. A body of the hull's mass at the hull is given `push` u/s
+    // at a landing speed of `refSpeed` (in proportion to the speed, falling to nothing at `radius`), no thing more than `most`; each
+    // figure begun in that jump adds `perFigure` of it, `figuresMost` of them at most. The hull dives under the ground and is pushed
+    // out of it faster (SX, 2026-12-13, after flying it: «не вижу смысла особо нажимать пробел для приземления. Это прикольно ощущается, но не понимаю зачем ... когда ты приземляешься на пробел, корабль уводить типа чуть ниже с инерцией ... уменьшиться чуть-чуть ниже, а потом оттолкнуться ... И должен быть просто другой звук ... получает на выходе ускорение, потому что он как бы из низины его выталкивает»): over the `dip.push` s before it comes up out of the
+    // hollow, `dip.time` s after the contact, it gains `dip.boost` more speed on an eased push (each figure counted adds `perFigure` of
+    // that too), let past the top and drained back to it over `dip.settle` s (src/ship.js `surge`); the page draws the dive as the
+    // hull `dip.depth` smaller at its deepest, and a hop past the ground's size as it comes out (labs/graphics/stunt-fx.js airLook).
+    // The push was a step of 15 % in one frame, and that was «неприятное чувство от ускоренного приземления» (SX, 2026-12-13): eased
+    // over the rise out of the hollow, and a tenth.
+    stomp: { from: 0.1, least: 300, push: 420, refSpeed: 800, radius: 420, most: 600, perFigure: 0.5, figuresMost: 2,
+      dip: { time: 0.26, push: 0.16, depth: 0.18, boost: 0.1, settle: 1 } },
     // The figures' motion, SX's pick of T1 SLOW on labs/graphics/sketches/trick-readable.html (2026-10-05: «T1 SLOW Берем вот этот
     // вариант ... нужно его прям блин чуть-чуть ... побыстрее»): each figure `pace` times as long as it was that morning (the page's
     // T1 was 1.5; 1.3 until SX flew the lab's `?figure=1.2 | 1.3 | 1.5` on 2026-10-15: «по трюку нравится третий вариант 1,5»; the switch
@@ -213,8 +236,16 @@ export const FLIGHT = {
       // в большую сторону»: the longest hang 1.4 -> 1.25 s, `perSpeed` 1/625 -> 1/795 (at 999 u/s 1.25 s, at 800 1.28 -> 1.01 s, at 600
       // 0.96 -> 0.75 s); the scale's zones as they were. Kept when the tops went to 1,200 (2026-12-02): the jump at every speed as SX tuned
       // it, the longest hang from 994 u/s up (in proportion, 1 / 955, a jump at 999 would hang the 1.05 s SX found too short for two figures).
+      // `scale.hardFrom` (FL5 FORGIVE of the physics direction, reports/2026-12-12-physics-direction.md; the game's since 2026-12-13):
+      // the take-off speed, u/s, under which a jump is soft: let go late or held to the hang's end it lands as any landing, with
+      // no `drop` and no jolt, and its scale shows no red (the yellow runs to the end; src/trick.js takeOff, lateZones, land). At that
+      // speed and above, J2 as it is. Under about 430 u/s a jump has no green (no figure fits), at 300 its yellow lasts 30 ms, and the
+      // key held, as the skills' hint teaches it, ends in the hard drop: the slow pilot is punished for the gesture he was shown
+      // (probes/04-jump.mjs). 600 is the game's since 2026-12-13 (round 1's LIGHT, taken into the game); 0, every jump hard as tuned,
+      // until then. The lab's `?hardfrom=0 | 400`; measured in
+      // reports/2026-12-12-feel-sim.md (probes/13-forgive.mjs).
       J2: { code: 'J2', name: 'SHORT', perSpeed: 1 / 795, hang: [0.3, 1.25], top: 0.08, figure: 0.75,
-        weights: { FLIP: 3, SPIN: 3, ROLL: 2, PLAIN: 2 }, repeat: 0.5, scale: { window: 0.5, from: 0.1, red: 0.12, drop: 0.1 } },
+        weights: { FLIP: 3, SPIN: 3, ROLL: 2, PLAIN: 2 }, repeat: 0.5, scale: { window: 0.5, from: 0.1, red: 0.12, drop: 0.1, hardFrom: 600 } },
     },
   },
 

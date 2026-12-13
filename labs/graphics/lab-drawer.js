@@ -14,10 +14,11 @@ import { SPECIAL_IDS } from '../../src/specialShips.js';
 import { skyArc } from '../../src/skyCoins.js';
 import { createScaleState } from '../../src/visualScale.js';
 import { applyStyle, labStyle, cleanSettings, PALETTES } from './style.js';
-import { visitScene, visitPirates, visitDroid, visitBoss, visitBossQuest, SCENES } from './scenes.js';
+import { visitScene, visitPirates, visitDroid, visitBoss, visitBossQuest, sceneOf, SCENES } from './scenes.js';
 import { noteVisit } from './map-screen.js';
 import { COCKPIT_FX } from './cockpit-fx.js';
 import { createLabKeys, respawnNow } from './lab-keys.js';
+import { stepFeelDeck, feelStep } from './feel-switches.js';
 import { CONFIG } from '../../src/config.js';
 import { styleIdOf } from '../../src/pirateStyles.js';
 const SCENE_IDS = Object.keys(SCENES);
@@ -25,10 +26,11 @@ const SCENE_IDS = Object.keys(SCENES);
 // The review links, when the flight starts (main.js startFlight): what the lab page was opened to look at.
 export function applyReviewLinks(game) {
   const { GAME, LAB_SAVE, pageParams, world, renderer } = game, screens = game.screens;
-  // `?scene=<id>` visits a lab review location, like the drawer's buttons.
+  // `?scene=<id>` visits a lab review location, like the drawer's buttons (the proving ground staged for the deck's step, if its link
+  // opened the deck: `?scene=proving&feel=3`).
   const requestedScene = GAME ? null : new URLSearchParams(location.search).get('scene');
   const sceneAsked = !!requestedScene && SCENE_IDS.includes(requestedScene);
-  if (sceneAsked) visitScene(world, renderer, requestedScene);
+  if (sceneAsked) visitScene(world, renderer, requestedScene, feelStep(game)?.staging ?? null);
   if (!GAME && new URLSearchParams(location.search).has('room')) screens.openGarageRoom();
   if (!GAME && pageParams.has('map')) {
     if (pageParams.get('map') === 'all') for (const s of SECTORS) if (!s.hidden) noteVisit(screens.map, s.id);
@@ -234,10 +236,26 @@ export function installLabDrawer(game) {
     labStyle.sky = Number(sky.value);
     document.getElementById('sky-value').value = `${labStyle.sky}%`;
   });
+  // A jump in place, on the lab's save: what belongs to the moment before it goes (the open screens, the feedback, the ghost, the
+  // held keys, the menu, the notices), earned progress stays.
+  function jump(visit) {
+    if (screens.open.pilot) screens.closePilot();
+    if (screens.open.sign) screens.closeSign();
+    if (screens.open.hangar) screens.closeHangar();
+    if (screens.open.station) screens.closeStationInfo();
+    screens.closeHelp(false);
+    ghost.stop(); feedback.items.length = 0;
+    game.menu.closed = true; game.menu.forId = null; game.notices.clearNotices();
+    input.down.clear(); input.pressed.clear(); game.clock.reset();
+    Object.assign(game.shipScale, createScaleState());
+    visit();
+    world.clearPause();
+    game.pause.state.keyPause = false;
+    game.persist('lab-view');
+  }
   // The drawer's jump buttons: a lab scene, a group of pirates or a service droid. A jump is a
   // test, so on the game's save it reloads into the lab's own, at that jump (a review link). On
-  // the lab's save it jumps in place, clearing what belongs to the moment before it (menus,
-  // feedback, ghost, held keys) and leaving earned progress alone.
+  // the lab's save it jumps in place.
   for (const button of document.querySelectorAll('[data-scene], [data-pirates], [data-droid], [data-boss]')) {
     button.addEventListener('click', () => {
       if (!LAB_SAVE) {
@@ -246,28 +264,15 @@ export function installLabDrawer(game) {
         location.search = `?${new URLSearchParams({ fly: '', [key]: value, ...(style ? { pirateStyle: style } : null) })}`;
         return;
       }
-      if (screens.open.pilot) screens.closePilot();
-      if (screens.open.sign) screens.closeSign();
-      if (screens.open.hangar) screens.closeHangar();
-      if (screens.open.station) screens.closeStationInfo();
-      screens.closeHelp(false);
-      ghost.stop(); feedback.items.length = 0;
-      game.menu.closed = true; game.menu.forId = null; game.notices.clearNotices();
-      input.down.clear(); input.pressed.clear(); game.clock.reset();
-      Object.assign(game.shipScale, createScaleState());
-      const result = button.dataset.boss
+      jump(() => (button.dataset.boss
         ? visitBoss(world, renderer)
         : button.dataset.pirates
         ? visitPirates(world, renderer, Number(button.dataset.pirates))
         : button.dataset.droid
           ? visitDroid(world, renderer, button.dataset.droid)
-          : visitScene(world, renderer, button.dataset.scene);
-      world.clearPause();
-      game.pause.state.keyPause = false;
-      game.persist('lab-view');
+          : visitScene(world, renderer, button.dataset.scene, feelStep(game)?.staging ?? null)));
       status.textContent = `View: ${button.textContent}. Flight is frozen while tuning.`;
       for (const other of document.querySelectorAll('[data-scene], [data-pirates], [data-droid], [data-boss]')) other.setAttribute('aria-pressed', String(other === button));
-      void result;
     });
   }
   document.getElementById('defaults').addEventListener('click', () => {
@@ -285,6 +290,15 @@ export function installLabDrawer(game) {
   window.addEventListener('keydown', event => {
     if (event.code === 'Backquote' && !screens.pilotUI.editing) {
       event.preventDefault(); event.stopImmediatePropagation(); setDrawer(!game.labOpen);
+    }
+    // [ and ]: the flight's feel before and the next (labs/graphics/feel-switches.js FEEL_DECK), laid on the flying world at once.
+    // The lab's own keys, as the backtick is: no row of the bindings table, nothing the game's page hears. In the proving ground
+    // (labs/graphics/scenes.js PROVING) a step is a visit as well: its lanes staged again, the ship at rest with its nose to the
+    // step's own, so what the plate says to do is in front of the ship.
+    else if ((event.code === 'BracketLeft' || event.code === 'BracketRight') && !event.repeat && !screens.pilotUI.editing) {
+      event.preventDefault();
+      const step = stepFeelDeck(game, event.code === 'BracketRight' ? 1 : -1);
+      if (sceneOf(world) === 'proving') jump(() => visitScene(world, renderer, 'proving', step.staging));
     }
   }, true);
   if (!saveBackend) status.textContent = 'Session only: local storage is unavailable.';

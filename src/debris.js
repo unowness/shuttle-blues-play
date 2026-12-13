@@ -54,8 +54,8 @@ function chipOnce(world, at) {
   // Where the blow fell, about the hull's middle: the blow's point, or the side the ship was going.
   const speed = Math.hypot(ship.vx, ship.vy);
   const d = at ? world.delta(at.x, at.y, ship.x, ship.y)
-    : speed > 1 ? { x: (ship.vx / speed) * ship.radius, y: (ship.vy / speed) * ship.radius }
-      : { x: Math.cos(ship.facing) * ship.radius, y: Math.sin(ship.facing) * ship.radius };
+    : speed > 1 ? { x: (ship.vx / speed) * ship.drawnReach, y: (ship.vy / speed) * ship.drawnReach }
+      : { x: Math.cos(ship.facing) * ship.drawnReach, y: Math.sin(ship.facing) * ship.drawnReach };
   const n = Math.min(cells.length, P.parts[0] + Math.floor(fx() * (P.parts[1] - P.parts[0] + 1)));
   // `n` of the twice as many cells nearest the blow, drawn: the side it fell on, never the same few every time.
   const near = cells.map((c) => ({ c, g: Math.hypot(c.dx - d.x, c.dy - d.y) })).sort((a, b) => a.g - b.g).slice(0, 2 * n).map((e) => e.c);

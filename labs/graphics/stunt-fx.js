@@ -2,7 +2,7 @@
 // (no shadow: SX, F1d), the figures folding it, the impact's squash; the drift's few clumps of smoke as it is thrown in and let go,
 // with a light train of small ones while it skids (SMOKE below; no sparks under the hull since SX, 2026-10-05: «искры заносу под
 // кораблем не нужны»);
-// the rings of a contact and a planet's pinball, the streaks of a drift's push; and the control panel on springs (SX: «панель управления
+// the rings of a contact and a planet's pinball; and the control panel on springs (SX: «панель управления
 // тоже должна реагировать»): the console's offset and the lever's lean, read by the page and labs/graphics/vector-helm.js. The scale of
 // a jump or a drift (S8 V1+, SX's pick of 2026-10-04 on labs/graphics/sketches/helmet-top.html) is kept here (`fx.scale`) and drawn
 // in the helmet's notch by labs/graphics/helmet.js; the scale over the lever and its CLEAN / OFF THE MARK went with it. (The praise
@@ -10,9 +10,9 @@
 // Presentation only: nothing here is read by the world, and the look-only scatter may use Math.random.
 // None of it runs where the drift and the trick are off (a check's world without them).
 import { FLIGHT } from '../../src/flightConfig.js';
-import { ROLES, PALETTE } from '../../src/roles.js';
+import { ROLES } from '../../src/roles.js';
 import { clamp, smoothstep, TAU } from '../../src/util.js';
-import { figureAt, figureTurn, liftOffset, airZones, abortTurn } from '../../src/trick.js';
+import { figureAt, figureTurn, liftOffset, airZones, abortTurn, LIFT } from '../../src/trick.js';
 import { readGameplay, writeGameplay } from '../../src/prefs.js';
 import { driftPreset } from '../../src/drift.js';
 import { ROCK_SHADE } from './art-tones.js';
@@ -33,8 +33,6 @@ export function readStuntSwitches(params, store) {
 // The pause's DRIFT row: NORMAL or PRO, kept.
 export const writeDriftPro = (pro, store) => writeGameplay({ driftPro: !!pro }, store);
 
-// The drift's tiers, by ink: white, amber, orange (the M0 page's; the push's streaks).
-const TIER_INK = [PALETTE.white, PALETTE.white, PALETTE.amber, PALETTE.orange];
 // The skid's smoke (SX, 2026-10-04, F1c: «Слишком много дыма от заноса. Этого не надо. Надо небольшое облачко дыма. Как похожее на
 // тот дым, что снаружи. Секции. Можно даже без заливки. Можно только вот эту полоску. Но его очень немного надо сгенерировать. Он
 // не по форме как банан. Это такие пару выхлопов прикольных»; it was a trail of ▓▒░· laid along the tail's whole way and clumps
@@ -61,10 +59,14 @@ export const SMOKE = Object.freeze({
   ink: ROLES.material, ch: ROCK_SHADE.half.ch, alpha: 0.55, fades: 3,
 });
 const backOut = (u, k = 1.7) => { const v = clamp(u, 0, 1) - 1; return 1 + v * v * ((k + 1) * v + k); };
+// FL3 PULSE (the lab's `?pulse=2`, labs/graphics/pulse.js): what a thrust begun from nothing (E3) and each of the pilot's shots (E6)
+// put into the console's spring, px/s down (a jump's drop is 160, its contact 260 the other way: stepStuntFx).
+export const NUDGE = Object.freeze({ thrust: 50, shot: -12 });
 
 export function createStuntFx() {
   return {
-    puffs: [], due: [], drifting: false, tier: 0, trailAt: null, rings: [], streaks: [], seen: null,
+    puffs: [], due: [], drifting: false, tier: 0, trailAt: null, rings: [], seen: null,
+    pushLeft: null,                      // s of a drift's way out still to go as the last frame saw it, or null with none (E9)
     // The console's edge (x, y, px) and the lever's lean (a, rad) on springs, the lever's pull, a shake's time left.
     panel: { x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, pull: 0, shake: 0 },
     // The scale in the helmet's notch (the stunt under way or just ended).
@@ -74,6 +76,18 @@ export function createStuntFx() {
 }
 
 // ------------------------------------------------------------------------------------------------------------ the ship
+
+// A stomp's dive (src/trick.js, `world.landing.dip`; FLIGHT.trick.stomp.dip; SX, 2026-12-13: «корабль уводить типа чуть ниже с
+// инерцией ... уменьшиться чуть-чуть ниже, а потом оттолкнуться ... с таким подлетом»): the height drawn `t` s after the contact, a
+// damped swing under the ground's size and back up past it, -A e^(-k t) sin(pi t / T): at its deepest the hull `dip.depth` smaller,
+// up through the ground's size at `T` (the spring out, when the world gives it its speed), then a hop past it of DIP.hop of the dive,
+// back on the ground at twice `T`.
+const DIP = Object.freeze({ hop: 0.4 });
+export function dipHeight(t, T) {
+  const k = -Math.log(DIP.hop) / T, crest = (T / Math.PI) * Math.atan(Math.PI / (k * T));
+  const deepest = Math.exp(-k * crest) * Math.sin((Math.PI * crest) / T), A = FLIGHT.trick.stomp.dip.depth / LIFT.grow / deepest;
+  return t >= 2 * T ? 0 : -A * Math.exp(-k * t) * Math.sin((Math.PI * t) / T);
+}
 
 // A figure's side (SX, 2026-10-05: «смени зеркально в направлении кнопок, в направлении трюков ... флип влево когда делаешь трюк с
 // помощью Q, флип вправо, когда делаешь флип с помощью E. И так далее»): the side of the key that played it (src/trick.js `side`: -1
@@ -89,8 +103,9 @@ export const FIGURE_SIDE = Object.freeze({ shift: 0.5 });
 // the figure did nearly all its turn inside the blink, «глючная и не читается»).
 export function airLook(world, { reducedMotion = false } = {}) {
   const ship = world.ship, air = world.air, L = world.landing, nudge = world.trickAbort ? abortTurn(world) : 0;
-  if (!ship.alive || (!air && !(L && L.t < M.impact.hold + M.impact.back) && !nudge)) return null;
-  let h = air ? ship.air : 0, across = 1, along = 1, rot = nudge, aside = 0;
+  const dive = !air && !reducedMotion && L?.dip && L.t < 2 * L.dip.time;
+  if (!ship.alive || (!air && !(L && L.t < M.impact.hold + M.impact.back) && !nudge && !dive)) return null;
+  let h = air ? ship.air : dive ? dipHeight(L.t, L.dip.time) : 0, across = 1, along = 1, rot = nudge, aside = 0;
   if (air) {
     // At the top, alive and not frozen: a bob of the brief's ±1.2 % at about 1.1 Hz (until the fall begins: after a let-go while a
     // figure turns, the figure's end less the fall).
@@ -114,7 +129,7 @@ export function airLook(world, { reducedMotion = false } = {}) {
     across *= 1 + M.impact.across * s; along *= 1 - M.impact.along * s;
   }
   // The side across the nose on the screen (y down): the nose's right is (-sin, cos) of its angle.
-  const lift = liftOffset(h, ship.radius), off = aside * ship.radius;
+  const lift = liftOffset(h, ship.drawnReach), off = aside * ship.drawnReach;
   return { h, dx: lift.dx - Math.sin(ship.angle) * off, dy: lift.dy + Math.cos(ship.angle) * off, grow: lift.grow, across, along, rot,
     under: across < 0 || along < 0 };
 }
@@ -169,27 +184,24 @@ export function drawAirShip(ship, sx, sy, look, draw) {
 const ring = (fx, x, y, ink, time, from, to) => fx.rings.push({ x, y, ink, t: 0, time, from, to });
 
 // One frame of `dt` s: what the world did since the last frame (its stunt counters), the smoke and the sparks' lives, the panel.
-export function stepStuntFx(fx, world, r, dt, { reducedMotion = false } = {}) {
+// `pulse`: FL3 PULSE's level (labs/graphics/pulse.js); from 2, one last puff where a drift's way out ends (E9).
+export function stepStuntFx(fx, world, r, dt, { reducedMotion = false, pulse = 0 } = {}) {
   fx.time += dt;
-  const ship = world.ship, log = world.stuntLog ?? { drifts: 0, boosts: 0, jumps: 0, landings: 0, bounces: 0 };
+  const ship = world.ship, log = world.stuntLog ?? { drifts: 0, jumps: 0, landings: 0, bounces: 0 };
   const seen = fx.seen ?? (fx.seen = { ...log });
   const P = fx.panel;
   if (log.jumps > seen.jumps) {
     P.vy += 160;                                                             // the panel drops as the ship leaves the ground
     if (ship.alive) fx.puffs.push(liftPuff(ship));                           // and a cloud is left where it left it
   }
-  if (log.landings > seen.landings && world.landing) {
+  // (A stomp's landing has no ring and no drop of its own: its dive is the hull's, airLook, and its knock the console's, impact.js.)
+  if (log.landings > seen.landings && world.landing && !world.landing.dip) {
     const clean = world.landing.clean;
     ring(fx, ship.x, ship.y, clean ? ROLES.highlight : ROLES.caution, 0.15, 24, 46);
     P.vy -= clean ? 260 : 420;                                               // the contact takes the panel from below
     if (!clean) P.shake = 0.35;
   }
   if (log.bounces > seen.bounces) { P.vx += (Math.random() < 0.5 ? -1 : 1) * 420; P.shake = 0.3; ring(fx, ship.x, ship.y, ROLES.structure, 0.3, 30, 80); }
-  if (log.boosts > seen.boosts && world.lastBoost) {
-    const b = world.lastBoost, ink = TIER_INK[clamp(b.tier, 1, 3)];
-    fx.streaks.push({ x: ship.x, y: ship.y, angle: ship.angle, t: 0, ink });
-    P.vy += 180;                                                             // the push kicks the panel
-  }
   stepScale(fx, world);
   // The drift's puffs: a couple as the tail is thrown out, a light train of small ones while it skids on (the first after the entry's
   // couple), a couple as it is let go (larger by the tier it had then).
@@ -204,6 +216,11 @@ export function stepStuntFx(fx, world, r, dt, { reducedMotion = false } = {}) {
   }
   fx.drifting = !!d;
   if (d) fx.tier = d.tier;
+  // E9: the way out ended by itself (it had a frame or less to go: a blow or a jump cuts it sooner and leaves no puff), no new drift
+  // begun: the trail's own puff, the one the skid left.
+  const push = world.driftPush;
+  if (pulse >= 2 && !push && !d && fx.pushLeft !== null && fx.pushLeft <= 2 * Math.max(dt, 1 / 60) && ship.alive) fx.puffs.push(smokePuff(ship, fx.tier, T.size, T.life));
+  fx.pushLeft = push ? push.end - push.t : null;
   Object.assign(seen, log);
 
   for (let i = 0; i < fx.due.length;) {
@@ -212,10 +229,9 @@ export function stepStuntFx(fx, world, r, dt, { reducedMotion = false } = {}) {
     fx.due.splice(i, 1);
   }
   for (const p of fx.puffs) { p.x += p.vx * dt; p.y += p.vy * dt; p.t += dt; }
-  for (const list of [fx.rings, fx.streaks]) for (const p of list) p.t += dt;
+  for (const p of fx.rings) p.t += dt;
   fx.puffs = fx.puffs.filter((p) => p.t < p.life);
   fx.rings = fx.rings.filter((p) => p.t < p.time);
-  fx.streaks = fx.streaks.filter((p) => p.t < 0.6);
 
   // The panel follows on springs, snappy with an overshoot (stiffness 300, damping 15: about a quarter past): the console slides out
   // of a drift's turn and drops while the ship is up, bobbing; the lever leans harder in a drift, follows the tail in the air, and is
@@ -241,22 +257,13 @@ export function deckShift(fx, world, { reducedMotion = false } = {}) {
   return { x: P.x + jit + tremble, y: P.y + jit * 0.6 };
 }
 
-// What the world's queued glyphs carry of it (between the world's draw and the flush): the smoke, the rings, the streaks. (The kart's
-// dots on the arc ahead went with KART, 2026-10-07.)
+// What the world's queued glyphs carry of it (between the world's draw and the flush): the smoke and the rings. (The kart's dots on
+// the arc ahead went with KART, 2026-10-07; the streaks of a drift's push with the push, 2026-12-12.)
 export function drawStuntFx(r, world, fx) {
   drawSmoke(r, world, fx.puffs);
   for (const g of fx.rings) {
     const s = world.project(r, g.x, g.y), u = g.t / g.time, rad = g.from + (g.to - g.from) * u, n = Math.max(12, Math.round(rad / 4));
     for (let i = 0; i < n; i++) r.glyph('·', s.x + Math.cos((i / n) * TAU) * rad, s.y + Math.sin((i / n) * TAU) * rad, g.ink, 1 - u);
-  }
-  for (const k of fx.streaks) {
-    const s = world.project(r, k.x, k.y), u = k.t / 0.6, ux = Math.cos(k.angle), uy = Math.sin(k.angle);
-    for (let lane = -1; lane <= 1; lane++) {
-      for (let j = 0; j < 4; j++) {
-        const back = 40 + u * 60 + j * 9;
-        r.glyph('·', s.x - ux * back - uy * lane * 10, s.y - uy * back + ux * lane * 10, k.ink, 1 - u);
-      }
-    }
   }
 }
 
@@ -274,7 +281,7 @@ export function smokePuff(ship, tier, size = 1, life = SMOKE.life, rand = Math.r
     const a = turn + (i / SMOKE.lobes) * TAU, share = SMOKE.lobe * (1 + (rand() * 2 - 1) * SMOKE.vary);
     sections.push({ dx: Math.cos(a) * core * SMOKE.reach, dy: Math.sin(a) * core * SMOKE.reach, r: core * share, delay: (i + 1) * SMOKE.stagger });
   }
-  const tail = ship.radius * 0.9 + core * SMOKE.behind;
+  const tail = ship.drawnReach * 0.9 + core * SMOKE.behind;
   return { x: ship.x + bx * tail, y: ship.y + by * tail, vx: ship.vx * SMOKE.carry + bx * SMOKE.kick, vy: ship.vy * SMOKE.carry + by * SMOKE.kick,
     t: 0, life, sections };
 }
@@ -285,7 +292,7 @@ export function smokePuff(ship, tier, size = 1, life = SMOKE.life, rand = Math.r
 // does not catch the eye (SX, the same day: «Облачко после прыжка должно быть поменьше. И в целом более прозрачным ... Это такой
 // дополнительный эффект. Он сейчас бросается в глаза слишком»): the drift's own clump size, 1.5 of it until then, and half its shade.
 export function liftPuff(ship, rand = Math.random) {
-  const L = SMOKE.lift, p = smokePuff({ x: ship.x, y: ship.y, vx: 0, vy: 0, angle: ship.angle, radius: 0 }, 0, L.size, L.life, rand);
+  const L = SMOKE.lift, p = smokePuff({ x: ship.x, y: ship.y, vx: 0, vy: 0, angle: ship.angle, drawnReach: 0 }, 0, L.size, L.life, rand);
   // (smokePuff lays a clump behind the tail and kicks it back along the exhaust: this one lies under the hull's middle, still.)
   return { ...p, x: ship.x, y: ship.y, vx: 0, vy: 0, share: L.alpha };
 }

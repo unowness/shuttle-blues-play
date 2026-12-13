@@ -30,6 +30,14 @@ export const MOTION = Object.freeze({
   // Engine spool for the rear (thrust) and front (retro) nozzles, the shape of
   // src/chassis.js: snaps to the floor on press, climbs to 1, falls fast on release.
   spool: Object.freeze({ floor: 0.3, riseThrust: 0.6, riseRetro: 0.4, fall: 0.15 }),
+  // FL3 PULSE (the lab's `?pulse=`, labs/graphics/pulse.js; drawn only where the input asks). The ignition's flash (E1, `input.ignite`):
+  // a thrust begun from nothing shows the drive at `share` at the press, falling on a straight line to nothing over `time` s; the flame
+  // drawn is the greater of it and the spool's own curve (the floor's 0.3), which it meets some 0.08 s in. One press, one sign: no
+  // step where the flash ends (the physics director's ruling P3, reports/2026-12-12-physics-direction/consult-1.md; it stood at
+  // `share` for 0.08 s and fell 33 points in a frame).
+  ignite: Object.freeze({ time: 0.16, share: 0.75 }),
+  // At the top (E11, `input.top` the hull's top, u/s): from `share` of it, under thrust, a drive's puff reaches `reach` times as far.
+  top: Object.freeze({ share: 0.99, reach: 1.2 }),
   // The turning nozzles ease in and out so a tap is a short tick, not a flash.
   jetEase: Object.freeze({ rise: 0.05, fall: 0.12 }),
   // The rear side nozzle joins a turn between these speeds (u/s), easing in.
@@ -234,6 +242,8 @@ export function createShipMotion(seed = 1) {
   return {
     t: 0,
     spool: 0,          // rear nozzles, 0..1
+    ignite: -1,        // s since a thrust began from nothing, while within MOTION.ignite.time of it; else -1
+    ignitions: 0,      // the thrusts begun from nothing, counted (the page's pulse answers each: labs/graphics/pulse.js)
     retroSpool: 0,     // front nozzles, 0..1
     brakeClock: 0,     // seconds since the brake went down; 0 when it is up
     levels: zeros(),   // what each port is doing now, 0..1
@@ -257,7 +267,8 @@ function spoolStep(v, on, dt, rise) {
   return Math.max(0, v - dt / S.fall);
 }
 
-// input: { thrust, retro, turn (-1 left .. 1 right), brake, speed (u/s) }, read only.
+// input: { thrust, retro, turn (-1 left .. 1 right), brake, speed (u/s) }, read only; and FL3 PULSE's two, where the page asks:
+// `ignite` (the flash of a thrust begun from nothing), `top` (the hull's top, u/s: the drive's longer puffs at it).
 export function stepShipMotion(state, input, dt) {
   if (!(dt > 0)) return state;
   dt = Math.min(dt, 0.1);
@@ -271,7 +282,10 @@ export function stepShipMotion(state, input, dt) {
   const braking = flag(input.brake) > 0;
   const fast = smooth(M.fastFrom, M.fastTo, Math.max(0, Number(input.speed) || 0));
 
+  if (thrust && state.spool <= 0) { state.ignitions++; state.ignite = 0; }
+  else if (state.ignite >= 0) { state.ignite += dt; if (!thrust || state.ignite >= M.ignite.time) state.ignite = -1; }
   state.spool = spoolStep(state.spool, thrust, dt, M.spool.riseThrust);
+  const drive = input.ignite && state.ignite >= 0 ? Math.max(state.spool, M.ignite.share * (1 - state.ignite / M.ignite.time)) : state.spool;
   state.retroSpool = spoolStep(state.retroSpool, retro, dt, M.spool.riseRetro);
 
   // Brake: left puffs first, then right, and so on; the clock restarts on every press.
@@ -279,7 +293,7 @@ export function stepShipMotion(state, input, dt) {
   const leftTurn = braking && (state.brakeClock / M.brakePeriod) % 1 < 0.5;
 
   const want = {
-    rearL: state.spool, rearR: state.spool,
+    rearL: drive, rearR: drive,
     'frontL.retro': state.retroSpool, 'frontR.retro': state.retroSpool,
     'frontL.turn': right,           // turning right: the front-left nozzle fires left
     'frontR.turn': left,            // turning left: the front-right nozzle fires right
@@ -306,11 +320,13 @@ export function stepShipMotion(state, input, dt) {
   // The wings turned over: in reverse, both, on the glass's timing.
   state.flip = clamp(state.flip + (retro ? g : -g) * dt, 0, 1);
 
-  stepPuffs(state, dt);
+  const top = Number(input.top) || 0;
+  stepPuffs(state, dt, top > 0 && thrust && (Number(input.speed) || 0) >= M.top.share * top ? M.top.reach : 1);
   return state;
 }
 
-function stepPuffs(state, dt) {
+// `far`: how many times as far a drive's new puff reaches (MOTION.top).
+function stepPuffs(state, dt, far = 1) {
   const live = state.puffs;
   let n = 0;
   for (let i = 0; i < live.length; i++) {
@@ -330,7 +346,7 @@ function stepPuffs(state, dt) {
       if (live.length >= MOTION.maxPuffs) { state.emit[p.id] = 0; break; }
       live.push({
         port: p.id, age: rnd() * dt, life: 0.25 + 0.15 * rnd(),
-        reach: look.reach * (0.6 + 0.4 * level) * (0.8 + 0.4 * rnd()),
+        reach: look.reach * (0.6 + 0.4 * level) * (0.8 + 0.4 * rnd()) * (p.kind === 'drive' ? far : 1),
         side: rnd() * 2 - 1, k: rnd(),
       });
     }

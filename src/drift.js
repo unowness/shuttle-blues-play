@@ -10,27 +10,30 @@
 // 2026-10-07; driftPreset).
 //
 // Let go, the nose stays where the pilot holds it, turning on from the rate it had as the hull's own stick lets it go, and the course
-// is held to it by a grip that fades (SX, 2026-10-05: «слишком задает направление»; see holdOf), the stick answering all the while. The
-// way out's push and its reflex (the tail's counter-flick) are every drift's machinery, none in G1 (FLIGHT.drift has why).
+// is held to it by a grip that fades (SX, 2026-10-05: «слишком задает направление»; see holdOf), the stick answering all the while. No
+// push on the way out: the earlier drifts' push, the tail's counter-flick and PRO's gate and chain, which G1 never reached, were cut
+// on SX's word, 2026-12-12 (docs/decisions/2026-10.md has the push's history).
 //
 // State, on the world (declared with its first value in World's constructor; none of it saved: a drift lasts seconds):
-//   world.drift       null, or { t, slide, from, throwSide, swept, tier, side, links, gateUntil, gateTier, lastStep, rate, nose, owed,
-//                     paid, vx, vy }: the drift under way, `slide` the nose's angle off the course (rad, + clockwise), `swept` the angle
-//                     the course turned (rad), the course's and the nose's rates (rad/s), `owed` the brake's take before it and `paid`
-//                     what is given back so far, and the speed it left the ship at
-//   world.driftPush   null, or { boost, time, end, t, reflex, flick, vx, vy, lastStep, glide, g0, gA, carry, jerk }: the way out of
-//                     the last drift, still under way: the course being held to the nose and the push, over `time` s, and the hull's
-//                     reflex, `flick` (rad) the part of the hull's angle it holds now, until `end` s; (vx, vy) the speed it left the
+//   world.drift       null, or { t, slide, swept, tier, side, lastStep, rate, nose, owed, paid, came, lent }: the drift under way,
+//                     `slide` the nose's angle off the course (rad, + clockwise), `swept` the angle the course turned (rad) and `tier`
+//                     what it has charged by it (the notch's scale), the course's and the nose's rates (rad/s), `owed` the brake's take
+//                     before it and `paid` what is given back so far, `came`, the speed it began with (u/s, the brake's take given back:
+//                     what `carry` gives back up to), and `lent`, what `carry` has given back and the throttle has not yet repaid (u/s)
+//   world.driftPush   null, or { time, end, t, vx, vy, lastStep, g0, gA, carry }: the way out of the last drift, still under way:
+//                     the course being held to the nose over `time` s, the state held until `end` s; (vx, vy) the speed it left the
 //                     ship at, to tell a blow. The grip that fades: `g0` at the let-go, `gA` its bump, `carry` the glide's rate the grip
-//                     could not take on (rad/s); `jerk` null (an arc's last move, once)
-//   world.driftChain  null, or { until, links }: PRO, a clean exit's chance of a chained drift
-//   world.stuntLog    counters the drawing reads to start its effects (src/trick.js keeps the jump's): { drifts, boosts }
+//                     could not take on (rad/s)
+//   world.driftPress  { held, from, v }: whether Space is down, when it last went down (s of the world's clock) and the speed then
+//                     (u/s): what the brake took before a drift, which G1's `refund` gives back
+//   world.stuntLog    counters the drawing reads to start its effects (src/trick.js keeps the jump's): { drifts }
 import { FLIGHT } from './flightConfig.js';
-import { clamp, wrapPi, smoothstep, smootherstep } from './util.js';
+import { wrapPi, smoothstep, smootherstep } from './util.js';
 
 const R = FLIGHT.drift;
-// A step this long after the last one (s) means the ship was held meanwhile (src/shipStep.js keeps the same for the drift itself).
-const STALE = 0.05;
+// A step this long after the last one (s) means the ship was held meanwhile: the way out's here, the drift's and the jump's in
+// src/shipStep.js.
+export const STALE = 0.05;
 
 const pro = (world) => !!world.stunts?.pro;
 // NORMAL, the pause's DRIFT row's default, flies the preset with its `normal` numbers laid over it; PRO flies the preset as it is (SX,
@@ -58,7 +61,7 @@ export function driftPreset(world) {
 export const driftTurn = (input) => input.driftTurn ?? input.turn ?? 0;
 
 // Whether the hands ask for a drift at `speed` u/s: the brake and a turn key above `start` begin one, whichever came first, and the two
-// together, above `keep`, hold one begun (NORMAL and PRO alike: PRO differs in what letting go pays). The turn key let go with Space still
+// together, above `keep`, hold one begun (NORMAL and PRO alike). The turn key let go with Space still
 // down ends the drift at once and Space is the ordinary brake from that very step (SX, 2026-10-09: «когда мы входим в дрифт, и потом
 // отпускаем А или Д, нужно, чтобы пробел переключался на обычный тормоз»); until then Space alone held a drift, gliding on with no brake
 // at all until Space was let go too. Pressing the turn key again, above `start`, begins a new drift.
@@ -70,53 +73,31 @@ export function wantsDrift(world, input, speed) {
 // The drift begun, and the brake's frames before it given back (G1: `refund`): what the dampers took since Space went down, over a
 // coast's, when the turn key came within `refund.window` s of it.
 function startDrift(world, input, P) {
-  const ship = world.ship, chain = world.driftChain;
-  const links = pro(world) && chain && world.time < chain.until ? chain.links : 0;
+  const ship = world.ship;
   const course = Math.atan2(ship.vy, ship.vx), from = wrapPi(ship.angle - course);
-  const throwSide = Math.sign(driftTurn(input)) || 1;
-  const pr = presses.get(world), since = pr ? world.time - pr.from : Infinity;
+  const pr = world.driftPress, since = world.time - pr.from;
   const owed = since <= P.refund.window ? Math.max(0, pr.v * Math.exp(-ship.params().drag * since) - Math.hypot(ship.vx, ship.vy)) : 0;
-  world.drift = { t: 0, slide: from, from, throwSide, swept: 0, tier: 0, side: 0, links, gateUntil: -Infinity, gateTier: 0, lastStep: world.time,
-    rate: 0, nose: ship.angVel, owed, paid: 0, vx: ship.vx, vy: ship.vy };
-  world.driftChain = null;
+  world.drift = { t: 0, slide: from, swept: 0, tier: 0, side: 0, lastStep: world.time,
+    rate: 0, nose: ship.angVel, owed, paid: 0, came: Math.hypot(ship.vx, ship.vy) + owed, lent: 0 };
   world.stuntLog.drifts++;
 }
-// When Space last went down and the speed then, per world (G1's refund; none of it saved).
-const presses = new WeakMap();
+// When Space last went down and the speed then (world.driftPress: G1's refund).
 function notePress(world, input, speed) {
-  const pr = presses.get(world) ?? { held: false, from: -Infinity, v: 0 };
+  const pr = world.driftPress;
   if (input.damp && !pr.held) { pr.from = world.time; pr.v = speed; }
   pr.held = !!input.damp;
-  presses.set(world, pr);
 }
 
-// The push a drift would pay if let go now, before PRO's share: its tier's `boost` (`flat`: whatever the drift cost; none in G1).
-export const pushOf = (d, P) => P.boost[d.tier] ?? 0;
-
 // The drift let go (or ended by a slowing ship): the nose stays where it is, turning on from the rate it had, in the pilot's hands
-// from this step on, and the way out begins (stepDriftPush): the course held to the nose by a grip that fades, and the push the drift
-// has earned (pushOf), in PRO by when it was let go.
+// from this step on, and the way out begins (stepDriftPush): the course held to the nose by a grip that fades. `pay` false (a wreck)
+// ends it with no way out.
 export function endDrift(world, { pay = true } = {}) {
   const d = world.drift, P = driftPreset(world), ship = world.ship;
   world.drift = null;
-  if (!d || !P || !pay) return 0;
+  if (!d || !P || !pay) return;
   ship.angVel = d.nose;
-  let boost = pushOf(d, P);
-  if (pro(world) && boost > 0) {
-    const inGate = world.time <= d.gateUntil;
-    boost = inGate ? boost * (1 + R.pro.link * d.links) : boost * R.pro.late;
-    if (inGate) world.driftChain = { until: world.time + R.pro.chain, links: Math.min(R.pro.links, d.links + 1) };
-  }
-  // The reflex: the tail swings back past the course, against the side it was thrown to, by `reflex` of the slide it had.
-  const reflex = -Math.sign(d.slide) * P.reflex * Math.abs(d.slide);
-  world.driftPush = { boost, time: P.exit, end: P.exit * R.reflexSpan[1], t: 0, reflex, flick: 0, vx: ship.vx, vy: ship.vy, lastStep: world.time,
-    glide: true, ...holdOf(d, P, wrapPi(ship.angle - Math.atan2(ship.vy, ship.vx))), jerk: null };
-  if (boost > 0) {
-    world.lastBoost = { tier: d.tier, boost: Math.round(boost), links: d.links };
-    world.stuntLog.boosts++;
-    world.emit('driftBoost', { sectorId: world.sector.id, x: ship.x, y: ship.y, tier: d.tier, boost: Math.round(boost), links: d.links });
-  }
-  return boost;
+  world.driftPush = { time: P.exit, end: P.exit * R.exitHeld, t: 0, vx: ship.vx, vy: ship.vy, lastStep: world.time,
+    ...holdOf(d, P, wrapPi(ship.angle - Math.atan2(ship.vy, ship.vx))) };
 }
 
 // One step of the ground under the drift's rules. Returns true when it stepped the ship (a drift is under way), false when the
@@ -133,7 +114,7 @@ export function stepDrift(world, dt, input) {
       endDrift(world, { pay: ship.alive });
       // Space still down: the dampers bite from this very step (the plain Ship.step below), and what they take counts from here, so a
       // turn key pressed again within `refund.window` s (A let go, D a moment later) gets the bite back as when Space came first.
-      if (input.damp) { const pr = presses.get(world); pr.from = world.time; pr.v = speed; }
+      if (input.damp) { const pr = world.driftPress; pr.from = world.time; pr.v = speed; }
     }
   } else if (ship.alive && wantsDrift(world, input, speed)) startDrift(world, input, P);
   const d = world.drift;
@@ -167,26 +148,41 @@ function stepGlide(world, d, P, dt, input) {
   const course = c + wrapPi(ship.angle - c) * (1 - Math.exp(-dt / P.lag));
   const due = d.owed * smoothstep(d.t / P.refund.time), pay = due - d.paid;
   d.paid = due;
-  ship.vx = Math.cos(course) * (v + pay); ship.vy = Math.sin(course) * (v + pay);
+  let out = v + pay;
+  // What `carry` gave back under a cargo is lent, not given (carryPull): the throttle repays it before it lifts the hull past the speed
+  // the drift began with, so a drift under a cargo gains nothing by it.
+  if (d.lent > 0 && out > d.came) { const back = Math.min(d.lent, out - d.came); out -= back; d.lent -= back; }
+  ship.vx = Math.cos(course) * out; ship.vy = Math.sin(course) * out;
   d.rate = wrapPi(course - c0) / dt;
   d.nose = wrapPi(ship.angle - a0) / dt;
   d.slide = wrapPi(ship.angle - course);
-  d.vx = ship.vx; d.vy = ship.vy;
   if (Math.abs(d.slide) > R.side) d.side = Math.sign(d.slide);
   d.swept += Math.abs(d.rate) * dt;
-  const tier = d.swept >= P.tiers[2] ? 3 : d.swept >= P.tiers[1] ? 2 : d.swept >= P.tiers[0] ? 1 : 0;
-  if (tier > d.gateTier) { d.gateTier = tier; d.gateUntil = world.time + R.pro.gate; }
-  d.tier = tier;
+  d.tier = d.swept >= P.tiers[2] ? 3 : d.swept >= P.tiers[1] ? 2 : d.swept >= P.tiers[0] ? 1 : 0;
   return true;
+}
+
+// The tether's pull on the hull this step, (px, py) u/s, while a drift is held (src/tow.js, before it lays the pull on the hull): the
+// preset's `carry` of its part against the hull's course is given back to the hull, along that course; the part across the course is
+// left, and a pull along the course is no loss. It gives back up to the speed the drift began with (`came`) and never past it, and
+// what it gives is lent (`lent`): the throttle repays it before it lifts the hull past that speed (stepGlide), so a drift under a cargo
+// holds its speed and gains nothing by the carry. None in the game (`carry` 0), and none on the way out.
+export function carryPull(world, px, py) {
+  const d = world.drift, carry = d ? driftPreset(world)?.carry ?? 0 : 0;
+  if (!(carry > 0)) return;
+  const ship = world.ship, s = Math.hypot(ship.vx, ship.vy);
+  if (s < 1e-6) return;
+  const cx = ship.vx / s, cy = ship.vy / s, back = -(px * cx + py * cy);
+  if (back <= 0) return;
+  const give = Math.min(carry * back, Math.max(0, d.came - (s - back)));
+  ship.vx += cx * give; ship.vy += cy * give;
+  d.lent += give;
 }
 
 // Whether the drift under way is a surf (the preset's `surf`; G1's), which is no brake: the page gives it neither the brake's look
 // (the hull smaller and darker) nor its hiss.
 export const surfing = (world) => !!(world.drift && driftPreset(world)?.surf);
 
-// The reflex's share at `u` of the way out (its time in `exit`s): nothing until the span's start, the most at its middle, nothing at
-// its end, smooth at both.
-const reflexAt = (u) => { const [a, b] = R.reflexSpan, s = Math.sin(Math.PI * clamp((u - a) / (b - a), 0, 1)); return s * s; };
 // The way out holds the course to the pilot's nose by a grip (1/s: the share of the angle between them closed a second) that fades
 // to none over `exit` s, so the exit never sets the course for him (SX, 2026-10-05: «слишком задает направление, как будто контроля на
 // выходе из заноса нет»; it locked the course onto the nose, the pilot's steer and all, and a turn key still held at the let-go swung
@@ -209,13 +205,11 @@ function glide(p, off, u0, u1, dt) {
 
 // After the ship's own step on the ground (the pilot's turn and throttle in it): the way out of a drift, over the preset's `exit` s.
 // Each step the course is turned toward the pilot's nose by the grip that fades (glide), its speed kept, and goes where the pilot's
-// nose and that grip take it; the push is added along that course on an ease in and out (smoothstep: nothing in the first step, most
-// in the middle, nothing at the end). Over the end of the catch the hull swings the other way, past the course, and back onto the
-// nose: the reflex (SX, 2026-10-04, F1d: «чтобы выкидывало с небольшим рефлексом в обратную сторону и потом вперед, но без сильного
-// ускорения»), laid on the pilot's nose and taken off again (`flick`), so the nose is his at the end whatever he did meanwhile. A
-// drift begun again under way takes the course back (no catch, no reflex, the push along the course); a blow (a step's change of speed
-// past FLIGHT.drift.blow u/s: a bounce, the rope's throw), a step missed (a berth) or a jump ends it where it is, the reflex taken off
-// the hull.
+// nose and that grip take it. A drift begun again under way takes the course back (no catch); a blow (a step's change of speed past
+// FLIGHT.drift.blow u/s: a bounce, the rope's throw), a step missed (a berth) or a jump ends it where it is. The state is held
+// `exitHeld` of `exit` (the catch itself is over at 1: glide), and for as long the nose is passed through wrapPi each step, as it was
+// when the reflex was laid on it and taken off it here: atan2 of a sine and a cosine rounds, so the line and the length are kept, and
+// the flight is the one it was to the bit.
 export function stepDriftPush(world, dt) {
   const ship = world.ship, p = world.driftPush;
   if (!p) return;
@@ -223,30 +217,23 @@ export function stepDriftPush(world, dt) {
     cutPush(world);
     return;
   }
-  const nose = world.drift ? ship.angle : ship.angle - p.flick;
-  const u0 = p.t / p.time, from = smoothstep(u0);
+  const u0 = p.t / p.time;
   p.t += dt;
-  const u1 = p.t / p.time, to = smoothstep(u1);
-  let course = Math.atan2(ship.vy, ship.vx);
   if (!world.drift) {
-    const speed = Math.hypot(ship.vx, ship.vy), off = wrapPi(nose - course);
-    course += glide(p, off, u0, u1, dt);
-    ship.vx = Math.cos(course) * speed; ship.vy = Math.sin(course) * speed;
+    const course = Math.atan2(ship.vy, ship.vx), speed = Math.hypot(ship.vx, ship.vy);
+    const to = course + glide(p, wrapPi(ship.angle - course), u0, p.t / p.time, dt);
+    ship.vx = Math.cos(to) * speed; ship.vy = Math.sin(to) * speed;
+    ship.angle = wrapPi(ship.angle);
   }
-  const dv = p.boost * (to - from);
-  ship.vx += Math.cos(course) * dv; ship.vy += Math.sin(course) * dv;
-  p.flick = world.drift ? 0 : p.reflex * reflexAt(p.t / p.time);
-  if (!world.drift) ship.angle = wrapPi(nose + p.flick);
   p.vx = ship.vx; p.vy = ship.vy; p.lastStep = world.time;
   if (p.t >= p.end) world.driftPush = null;
 }
-// The way out cut short: the reflex's share taken off the hull, so the nose is the pilot's.
+// The way out cut short (the nose through wrapPi once more, as above).
 function cutPush(world) {
-  const p = world.driftPush;
-  if (p && !world.drift) world.ship.angle = wrapPi(world.ship.angle - p.flick);
+  if (world.driftPush && !world.drift) world.ship.angle = wrapPi(world.ship.angle);
   world.driftPush = null;
 }
-// Anything that takes the ship out of the pilot's hands (or up: a jump) ends a drift without its push.
+// Anything that takes the ship out of the pilot's hands (or up: a jump) ends a drift and its way out.
 export function dropDrift(world) {
   cutPush(world);
   world.drift = null;

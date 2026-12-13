@@ -106,6 +106,20 @@ function undockLast(rows) {
   return rest;
 }
 
+// SHOTS' gun's volley (CONFIG.feel.guns): its `bolts` in place of the one `shot` Ship.fire made at the muzzle, across the nose `gap`
+// apart and symmetric about it, each turned `fan` from its neighbour (the middle's way along the nose), every one at the muzzle's
+// speed on the hull's velocity as Ship.fire makes one (src/ship.js), its life and its damage the shot's. SINGLE's one bolt is the
+// shot's very numbers.
+function volley(ship, shot, gun) {
+  const speed = ship.params().muzzleSpeed, ax = -Math.sin(ship.angle), ay = Math.cos(ship.angle), bolts = [];
+  for (let i = 0; i < gun.bolts; i++) {
+    const k = i - (gun.bolts - 1) / 2, way = ship.angle + k * gun.fan;
+    bolts.push({ ...shot, x: shot.x + ax * k * gun.gap, y: shot.y + ay * k * gun.gap,
+      vx: ship.vx + Math.cos(way) * speed, vy: ship.vy + Math.sin(way) * speed });
+  }
+  return bolts;
+}
+
 export class World {
   // `seed`: the world's one source of chance (PLAN D1, 2026-10-03). Every draw the simulation or its look makes comes from a
   // stream called by name (`rng`), each derived from this seed, so one seed is one world: the same seed stepped by the same
@@ -324,14 +338,20 @@ export class World {
     this.cloudJetAt = -Infinity;
     // The drift and the jump (src/drift.js, src/trick.js, src/shipStep.js, whose heads say each): the presets in force (`stunts`,
     // the page sets them from its switches; null, none: a check's or a tool's World unless it asks), the keys held for them, the
-    // drift under way, its way out, a chained drift's chance and the last boost; the jump under way, its landing, its times and
+    // drift under way, its way out and its presses; the jump under way, its landing, its times and
     // the figures drawn ahead; the counts the drawing starts its effects from.
     this.stunts = null;
+    // The flight's feel, round 2 (src/feelConfig.js, reports/2026-12-13-feel-expressive/direction.md): which of its four groups run
+    // in this world. All four the game's since took the flight's feel into the game on 2026-12-13 («Да, вносим»), in a check's world too; the lab's
+    // `?rocks=off` and the rest fly one without. Never saved.
+    this.feel = { rocks: true, shots: true, tricks: true, meets: true };
+    // SHOTS' gun (CONFIG.feel.guns, SX's of 2026-12-13): picked on the pilot card's GUN row, which stands only under SHOTS; read only
+    // while SHOTS flies (the fire branch of `step`). SINGLE until the card steps it. Never saved.
+    this.gun = 'single';
     this.stuntHands = { jump: false, figure: false, left: false, right: false, buffered: -Infinity, by: 0 };
     this.drift = null;
     this.driftPush = null;
-    this.driftChain = null;
-    this.lastBoost = null;
+    this.driftPress = { held: false, from: -Infinity, v: 0 };
     this.air = null;
     this.landing = null;
     this.airLog = null;
@@ -339,7 +359,7 @@ export class World {
     // The trick's soft abort under way (src/trick.js resolveFigures): null, or { at (the world's time it began), side }; a look the
     // drawing reads, on through the contact.
     this.trickAbort = null;
-    this.stuntLog = { drifts: 0, boosts: 0, jumps: 0, landings: 0, bounces: 0, aborts: 0 };
+    this.stuntLog = { drifts: 0, jumps: 0, landings: 0, bounces: 0, aborts: 0 };
     // Whether pirates may find the pilot by themselves (CONFIG.pirates.zones).
     // The graphics lab turns it off and calls them with its buttons.
     this.autoEncounters = true;
@@ -449,6 +469,13 @@ export class World {
     // A hull drawn up in a jump, lent by the page (labs/graphics/world-art.js airDrawn: its pose for the air, lifted, grown, turned by its figure):
     // (ship, x, y, draw) -> nothing; null in a check's world (a borrowed reference ship drawn as it stands: src/specials.js drawFlownShip).
     this.airDrawn = null;
+    // The muzzle's flash, lent by the page where the lab flies FL3 PULSE (labs/graphics/pulse.js drawMuzzle, `?pulse=`): (r) -> nothing,
+    // drawn with the bolts (src/worldDraw.js); null in the game and in a check's world (no flash).
+    this.muzzleFlash = null;
+    // A struck thing's look, lent by the page while one stands struck where the lab flies round 3's IMPACT (labs/graphics/impact.js,
+    // `?impact=`): (thing, r) -> null or { dx, dy, white }, read where a rock, a pirate and a droid are drawn (src/worldDraw.js); null
+    // in the game, in a check's world and in every frame nothing is struck. Drawing only: the world's step never reads it.
+    this.struckLook = null;
     // A talk the world calls the pilot to, whatever the ship is next to (src/clipper.js: the crew left a screen behind): { n, menu }, its
     // window standing by itself (labs/graphics/talk-beat.js), or null. Never saved.
     this.talkCall = null;
@@ -710,8 +737,24 @@ export class World {
 
     if (!this.docked && ship.wantsToFire(input)) {
       const shot = ship.fire();
-      this.bullets.push(shot);
-      // For the page's sound, like every event: nothing here listens to it.
+      // Under SHOTS the world's gun (CONFIG.feel.guns, picked on the pilot card; SX, 2026-12-13) fires: its volley in place of the one
+      // bolt, and its interval, the chassis's times its `every`, in place of the chassis's. Without SHOTS, today's one bolt.
+      const gun = this.feel.shots ? CONFIG.feel.guns[this.gun] ?? CONFIG.feel.guns.single : null;
+      if (!gun) this.bullets.push(shot);
+      else {
+        ship.cooldown = ship.params().fireInterval * gun.every;
+        for (const bolt of volley(ship, shot, gun)) this.bullets.push(bolt);
+        // The shot has weight (the flight's feel's SHOTS): each bolt takes `recoil` u/s off the hull against its nose, a volley its
+        // bolts' worth. In a jump the course's length is the jump's own speed (`air.v0`, src/trick.js stepAir), so the recoil's part
+        // along the course is taken off that, in either sign, and its part across turns the course: a bolt weighs the same in the air
+        // as on the ground (the physics director's consult 2, ruling 1: reports/2026-12-13-feel-expressive/consult-2.md).
+        const recoil = CONFIG.feel.shots.recoil * gun.bolts, cx = Math.cos(ship.angle), cy = Math.sin(ship.angle);
+        const sp = Math.hypot(ship.vx, ship.vy);
+        if (this.air && sp > 1e-6) this.air.v0 = Math.max(0, this.air.v0 - ((cx * ship.vx + cy * ship.vy) / sp) * recoil);
+        ship.vx -= cx * recoil;
+        ship.vy -= cy * recoil;
+      }
+      // For the page's sound, like every event, one a volley, at the muzzle: nothing here listens to it.
       this.emit('shotFired', { owner: 'pilot', x: shot.x, y: shot.y, sectorId: this.sector.id });
     }
 

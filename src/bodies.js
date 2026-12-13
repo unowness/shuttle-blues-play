@@ -153,6 +153,9 @@ export class Asteroid {
     this.angVel = between(rng, -0.5, 0.5) * (1 + tier * 0.5);
     this.glyph = t.glyph;
     this.dead = false;
+    // The world's time the pilot's side last moved this rock (the hull's bump, a stomp's ring): for `CONFIG.feel.rocks.live` s after
+    // it the rock counts as thrown (the flight's feel, round 2). A rock's pieces do not inherit it.
+    this.shovedAt = -Infinity;
 
     const outline = mulberry32(seed);
     const lobes = 6 + Math.floor(outline() * 5);

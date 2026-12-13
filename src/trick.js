@@ -15,17 +15,27 @@
 //   ship.air        the height, 0 on the ground to 1 at the top, for the drawing (the plates draw the ship over them: chat H)
 //   world.air       null, or the jump under way: { t, v0 (its own speed, melting as a coast), hang, letGo, release, figs, asks, swing, swingV,
 //                   bounces, start, by (the key that jumped and holds it up: -1 the pair's left, 1 its right, 0 a jump with no side, the
-//                   mouse's) }; `letGo` when the key was let go (or the hang ran out), `release` when the fall began: later than the
-//                   let-go while a figure turns (a landing never cuts one short)
+//                   mouse's), brakeWas, stomp }; `letGo` when the key was let go (or the hang ran out), `release` when the fall began:
+//                   later than the let-go while a figure turns (a landing never cuts one short); `brakeWas` whether the brake was down
+//                   at the last step and `stomp` whether it was pressed up there (the stomp, below; never set without its switch)
 //                   each of `figs` { kind, start, end, at, side (-1 left, 1 right, 0 none: the mouse's) }, a figure played (begun);
 //                   each of `asks` { at, side }, a press of the figure key waiting for its start (resolveFigures)
 //   world.landing   null, or the contact just made: { t, extra, left, clean, figures, at }: the top's speed going back off
 //   world.airLog    the last jump's times on the world's clock, for the cargo lifted after the ship: { start, release, land, lag }
 //   world.trickSeq  the figures drawn ahead: { code, kinds, next }
 //   world.trickAbort null, or the soft abort's swing: { at (the world's time it began), side }, on through the contact
+//
+// The stomp (the flight's feel, round 2, TRICKS; `world.feel.tricks`, the game's since 2026-12-13:
+// reports/2026-12-13-feel-expressive/direction.md, section 4; FLIGHT.trick.stomp): the brake pressed in the air brings the hull down at
+// once (after the rise, and after a figure turning), and its landing is a blow on the ground itself: a ring that throws everything
+// near outward by its mass (`ring`), and the hull dives under the ground and springs out of it faster (`world.landing.dip`, stepLanding:
+// SX's of 2026-12-13, in place of the share of speed it cost). The figures begun in that jump are its wind-up. The swing of the tail
+// with the brake stays as it is; what the hull lands ON is the landing's own rule (landedNow, src/contact.js).
 import { FLIGHT } from './flightConfig.js';
+import { CONFIG } from './config.js';
 import { clamp, easeOut, smoothstep } from './util.js';
 import { dropDrift } from './drift.js';
+import { knockDroid } from './droids.js';
 
 const T = FLIGHT.trick, M = T.motion;
 
@@ -33,15 +43,15 @@ const T = FLIGHT.trick, M = T.motion;
 // the plane, ROLL over the length (a barrel roll), PLAIN a grab, the hull tipped and back.
 export const FIGURES = Object.freeze({ FLIP: 0.55, SPIN: 0.6, ROLL: 0.5, PLAIN: 0.45 });
 // SX: «заготавливается секвенция действий на 30-1:00 вперед»: a minute of figures drawn once, ahead, by weight.
-export const SEQUENCE_SECONDS = 60;
+const SEQUENCE_SECONDS = 60;
 
 // The trick the page turned on, if the flown hull jumps (src/chassis.js `can`; every hull does today, SCOOTY JR. too).
 export const trickPreset = (world) => (world.ship?.params().can?.jump === false ? null : world.stunts?.trick ?? null);
 
 // The curves, by CSS's names (the brief): ease-out cubic `cubic-bezier(0.33, 1, 0.68, 1)` up, ease-in cubic `cubic-bezier(0.32, 0,
 // 0.67, 0)` down.
-export const riseCurve = (u) => easeOut(clamp(u, 0, 1));
-export const fallCurve = (u) => clamp(u, 0, 1) ** 3;
+const riseCurve = (u) => easeOut(clamp(u, 0, 1));
+const fallCurve = (u) => clamp(u, 0, 1) ** 3;
 
 // The height at `t` s after the press, for a jump let go (its fall begun) at `release` (null: not yet).
 export function heightAt(t, release = null) {
@@ -51,7 +61,7 @@ export function heightAt(t, release = null) {
 }
 
 // The same on the world's clock, from a jump's log (the cargo, lifted `lag` s after the ship).
-export function heightOnClock(airLog, time) {
+function heightOnClock(airLog, time) {
   if (!airLog) return 0;
   const t = time - airLog.start;
   if (airLog.land !== null && time >= airLog.land) return 0;
@@ -111,9 +121,11 @@ function sequence(world, preset) {
 // anywhere else it is the soft abort. Yellow from the green to the red: late, a let-go there lands with no trick and no harm. The red
 // the last `red` of the hang: the lift spent, a let-go there (or the key held to the end) drops the ship hard (`drop` of its speed off,
 // the hull jolted). Gray before the green. No green when no figure would fit (a slow jump).
-export function lateZones(hang, P) {
+// A soft jump (taken under the preset's `scale.hardFrom`, FL5 FORGIVE; none in the game) has no red: its yellow runs to the hang's
+// end, and its green is where it always was.
+export function lateZones(hang, P, soft = false) {
   const S = P.scale, longest = Math.max(...Object.keys(FIGURES).map((k) => figureLength(P, k)));
-  const red = hang * (1 - S.red), last = Math.min(red, hang + M.fall - longest);
+  const spent = hang * (1 - S.red), red = soft ? hang : spent, last = Math.min(spent, hang + M.fall - longest);
   const g0 = S.from, g1 = Math.min(last, hang / 2 + S.window / 2);
   const trick = g1 > g0 ? [g0, g1] : null;
   return { trick, late: [trick ? trick[1] : M.rise, red], red, letgo: null };
@@ -121,7 +133,7 @@ export function lateZones(hang, P) {
 // The same for the jump under way (`world.air`).
 export function airZones(world) {
   const P = trickPreset(world);
-  return world.air && P ? lateZones(world.air.hang, P) : null;
+  return world.air && P ? lateZones(world.air.hang, P, world.air.soft) : null;
 }
 // The figure under way at `t` s into the jump, and how far through it (0..1), or null.
 export function figureAt(air, t = air.t) {
@@ -136,8 +148,10 @@ export function takeOff(world, by = 0) {
   // The speed it truly has: a jump taken while the last one's top speed is still going back off starts from under it (else a chain
   // of jumps would ratchet the speed up a little each time).
   const v0 = Math.max(0, Math.hypot(ship.vx, ship.vy) - (world.landing?.left ?? 0));
+  // `soft`: taken under the preset's `scale.hardFrom` u/s, it never drops hard (land) and its scale has no red (lateZones).
+  // `brakeWas` true at the take-off: a brake held through it, as out of a drift, is not a press of the stomp's.
   world.air = { t: 0, v0, hang: hangOf(P, v0, ship.params().jump ?? 1), letGo: null, release: null, figs: [], asks: [], swing: 0, swingV: 0, bounces: 0, start: world.time,
-    lastStep: world.time, by };
+    lastStep: world.time, by, soft: v0 < (P.scale.hardFrom ?? 0), brakeWas: true, stomp: false };
   world.landing = null;
   // The figures drawn ahead now, so the scale knows the next one before E (their own stream: drawn now or at E, the same figures).
   sequence(world, P);
@@ -155,7 +169,7 @@ export function takeOff(world, by = 0) {
 // The figure key in the air, at any height (src/shipStep.js reads which key): asked now, played or not when its start comes
 // (resolveFigures), turned to `side` (the key's: -1 left, 1 right; 0 none, the mouse's). The side is the drawing's
 // (labs/graphics/stunt-fx.js); the step never reads it.
-export function askFigure(world, side = 0) {
+function askFigure(world, side = 0) {
   if (world.air) world.air.asks.push({ at: world.air.t, side });
 }
 
@@ -163,7 +177,7 @@ export function askFigure(world, side = 0) {
 // 2026-10-06: «трюк можно было сделать почти сразу после прыжка, иначе неинтересно ощущается»; T2's waited for the top, SX's
 // «трюк только на самой высокой точке» of 2026-10-05), not before it was asked, and not before the figure begun before it ends
 // (`after`, or null).
-export const figureStart = (at, after, from) => Math.max(from, at, after ?? 0);
+const figureStart = (at, after, from) => Math.max(from, at, after ?? 0);
 // The soonest a figure of the preset `P` may begin.
 const soonest = (P) => P.scale.from;
 
@@ -192,7 +206,7 @@ function resolveFigures(world, { landing = false } = {}) {
 
 // The soft abort's swing `t` s after it began, a share of FLIGHT.trick.abort's angle: out on an ease-out over `out` s, back on an
 // ease-in-out over `back` s, never past the angle and never past level on the way back; 0 before and after.
-export function abortSwing(t) {
+function abortSwing(t) {
   const A = T.abort;
   if (!(t > 0) || t >= A.out + A.back) return 0;
   return t < A.out ? easeOut(t / A.out) : 1 - smoothstep((t - A.out) / A.back);
@@ -206,7 +220,9 @@ export function abortTurn(world) {
 // One step of the ship in the air: the course held and the height's curve; the speed `top` more as the height; the dead edge's rope
 // still holds (the world's edge is no less an edge up there); a planet is a pinball. `input.jump` held keeps it up while the hang
 // allows (the key that jumped: src/shipStep.js), and a figure turning keeps it up past a let-go until it can come down as the figure
-// ends; `input.figurePress` asks for a figure, turned to `input.figureSide`; `input.damp` swings the tail (a look: no smoke, no slide).
+// ends; `input.figurePress` asks for a figure, turned to `input.figureSide`; `input.damp` swings the tail (a look: no smoke, no slide)
+// and, under the stomp's switch, pressed `stomp.from` s after the take-off or later brings the hull down as a let-go does, the key
+// that jumped held or not (never as the hang run out: a stomp is not forced).
 // Lands at the end of the fall.
 export function stepAir(world, dt, input) {
   const air = world.air, P = trickPreset(world), ship = world.ship;
@@ -214,9 +230,13 @@ export function stepAir(world, dt, input) {
   air.t += dt;
   air.lastStep = world.time;
   if (input.figurePress) askFigure(world, input.figureSide ?? 0);
-  if (air.release === null && air.t >= M.rise && (!input.jump || air.t >= air.hang)) {
+  if (world.feel.tricks) {
+    if (input.damp && !air.brakeWas && air.t >= T.stomp.from) air.stomp = true;
+    air.brakeWas = !!input.damp;
+  }
+  if (air.release === null && air.t >= M.rise && (!input.jump || air.t >= air.hang || air.stomp)) {
     air.letGo = Math.max(M.rise, Math.min(air.t, air.hang));
-    air.forced = !!input.jump;
+    air.forced = !!input.jump && !air.stomp;
     // A landing never cuts a figure short (the page measured them cut at 69-91 % and the hull snapping level in a frame): let go
     // while one turns, the fall waits for the figure's end less the fall. A figure begins only if the hang and the fall take it, so
     // this is never past the hang.
@@ -278,23 +298,93 @@ export function bouncePlanets(world) {
 
 // The contact: one frame, the ship on the ground. Clean unless it was let go in the scale's red or held to the hang's end (J2: the lift
 // spent): then dropped hard, `scale.drop` of its speed off, and the hull jolted for half a second (the orbit's weak grip, src/ship.js
-// `jolt`), no hull lost.
+// `jolt`), no hull lost. A soft jump (taken under `scale.hardFrom`) is never dropped hard, and a stomp never (whatever the scale's
+// zone: it is the pilot's choice, with its own price).
 function land(world) {
   const air = world.air, ship = world.ship;
   // A figure asked too late to begin before the contact: the soft abort, which goes on over the ground.
   resolveFigures(world, { landing: true });
   const contact = air.release + M.fall;
   const started = air.figs.filter((f) => f.start <= contact);
-  const P = trickPreset(world), hard = air.forced || air.letGo >= lateZones(air.hang, P).red - 1e-9;
+  const P = trickPreset(world), hard = !air.soft && !air.stomp && (air.forced || air.letGo >= lateZones(air.hang, P).red - 1e-9);
   const clean = !hard;
   if (!clean) ship.jolt = Math.max(ship.jolt, T.wobble);
   if (hard) { const k = 1 - P.scale.drop; air.v0 *= k; ship.vx *= k; ship.vy *= k; }
+  const dip = air.stomp ? stomp(world, started.length) : null;
   const sp = Math.hypot(ship.vx, ship.vy), extra = Math.max(0, sp - air.v0);
-  world.landing = { t: 0, extra, left: extra, clean, hard, figures: started.map((f) => f.kind), at: world.time };
+  world.landing = { t: 0, extra, left: extra, clean, hard, figures: started.map((f) => f.kind), at: world.time, dip };
   world.airLog.land = world.time;
   endAir(world, { quiet: true });
   world.stuntLog.landings++;
-  world.emit('landed', { sectorId: world.sector.id, x: ship.x, y: ship.y, clean, figures: started.length, ...(hard ? { hard } : null) });
+  world.emit('landed', { sectorId: world.sector.id, x: ship.x, y: ship.y, clean, figures: started.length, ...(hard ? { hard } : null),
+    ...(dip ? { stomp: true } : null) });
+}
+
+// The stomp's contact (land): at `stomp.least` u/s of landing speed or more, the ring at that speed, charged by the `figures` begun in
+// the jump, and the dive it begins: { time, boost, gained, out } (the boost charged by the figures as the ring is; `gained` the share of
+// speed the push has given so far), for stepLanding. Slower, a
+// plain landing: no ring and no dive (null). Said as `stomped`, which has a sound of its own (src/audio.js: SX, «должен быть просто
+// другой звук»); the landing's own tap says nothing then.
+function stomp(world, figures) {
+  const S = T.stomp, ship = world.ship, v = Math.hypot(ship.vx, ship.vy);
+  if (!(v >= S.least)) return null;
+  const counted = Math.min(figures, S.figuresMost);
+  ring(world, v, counted);
+  world.emit('stomped', { sectorId: world.sector.id, x: ship.x, y: ship.y, speed: Math.round(v), radius: S.radius, figures: counted });
+  return { time: S.dip.time, boost: S.dip.boost * (1 + S.perFigure * counted), gained: 1, out: false };
+}
+
+// The hull pushed out of a stomp's hollow (stepLanding, `t` s after the contact): over the `dip.push` s before `dip.time`, its speed
+// along its way brought up to `dip.boost` more on an eased curve (a step of it in one frame was unpleasant: SX, 2026-12-13), let past
+// the top by a surge held while the push lasts and drained back over `dip.settle` s after (src/ship.js topShare), so the push is felt
+// even at the engine's top.
+function pushOut(world, dip, t) {
+  const D = T.stomp.dip, from = dip.time - D.push;
+  if (t < from) return;
+  const ship = world.ship, u = Math.min(1, (t - from) / D.push), want = 1 + dip.boost * smoothstep(u), sp = Math.hypot(ship.vx, ship.vy);
+  if (ship.alive && sp > 1e-6 && want > dip.gained) {
+    const k = want / dip.gained, over = sp * k - ship.params().maxSpeed;
+    ship.vx *= k; ship.vy *= k;
+    if (over > ship.surge) ship.surge = over;
+    ship.surgeFall = 0;
+  }
+  dip.gained = want;
+  if (u >= 1) { dip.out = true; ship.surgeFall = ship.surge / D.settle; }
+}
+
+// The stomp's ring: a blow on the ground at the hull's place, landing at `v` u/s with `figures` figures counted. A thing with its
+// middle `d` u from the hull's, inside `stomp.radius` and not under the hull (that is the landing's own blow), is thrown straight away
+// from the hull: `push` u/s for a body of the hull's mass at the hull at `refSpeed`, in proportion to the landing speed, falling to
+// nothing at the radius, `perFigure` more for each figure, over the thing's mass, and never more than `most`. The free rocks (their
+// mass as a bump's, CONFIG.feel.rocks.unit; thrown, they count as thrown: `shovedAt`), the pirates and the droids. Nothing fixed (a
+// station, a planet, a moored rock, a ship on its path), not the pilot's cargo, not a lost cargo, not a cache, and not the loose drops:
+// a coin is taken by touch and is no body of the billiards, and the ring threw it out of the hull's reach (the physics director's
+// consult 2, ruling 2: reports/2026-12-13-feel-expressive/consult-2.md).
+const THROW = { ux: 0, uy: 0 };
+function ring(world, v, figures) {
+  const S = T.stomp, ship = world.ship, topo = world.topology;
+  const power = S.push * (v / S.refSpeed) * (1 + S.perFigure * figures);
+  // The speed a thing of `mass` and `radius` at (x, y) is given (its way out left in THROW); 0 out of the ring's reach.
+  const thrown = (x, y, radius, mass) => {
+    const dx = topo.dx(x, ship.x), dy = topo.dy(y, ship.y), d = Math.hypot(dx, dy);
+    if (d >= S.radius || d < ship.radius + radius || d < 1e-6) return 0;
+    THROW.ux = dx / d; THROW.uy = dy / d;
+    return Math.min(S.most, (power * (1 - d / S.radius)) / mass);
+  };
+  const unit = CONFIG.feel.rocks.unit, G = CONFIG.ground.mass;
+  for (const a of world.asteroids) {
+    if (a.moored) continue;
+    const dv = thrown(a.x, a.y, a.radius, (a.radius / unit) ** 2);
+    if (dv > 0) { a.vx += THROW.ux * dv; a.vy += THROW.uy * dv; a.shovedAt = world.time; }
+  }
+  for (const p of world.pirates) {
+    const dv = thrown(p.x, p.y, p.radius, G.pirate);
+    if (dv > 0) { p.vx += THROW.ux * dv; p.vy += THROW.uy * dv; }
+  }
+  for (const dr of world.droids) {
+    const dv = thrown(dr.x, dr.y, CONFIG.droids.radius, CONFIG.droids.mass);
+    if (dv > 0) knockDroid(dr, THROW.ux * dv, THROW.uy * dv, THROW.ux, THROW.uy);
+  }
 }
 
 // The jump ended without its contact (a wreck, the way in taking the ship, the trick switched off): on the ground at once.
@@ -317,7 +407,9 @@ export function stepLanding(world, dt) {
   const off = L.left - left, sp = Math.hypot(ship.vx, ship.vy);
   L.left = left;
   if (sp > 1e-6 && off > 0) { const k = Math.max(0, sp - off) / sp; ship.vx *= k; ship.vy *= k; }
-  if (L.t >= M.settle) world.landing = null;
+  if (L.dip && !L.dip.out) pushOut(world, L.dip, L.t);
+  // (A stomp's landing stands through its dive and the hop out of it, twice its time, for the page to draw: labs/graphics/stunt-fx.js.)
+  if (L.t >= M.settle && (!L.dip || L.t >= 2 * L.dip.time)) world.landing = null;
 }
 
 // Whether the contact of a jump was made in this very step (`land` runs in the ship's own step, before the world resolves what the hull
@@ -351,7 +443,7 @@ export function underShip(world, r, thing, sx, sy, radius) {
   const ship = world.ship, up = ship.alive && ship.airborne ? ship.air : 0;
   let d = dims.get(thing);
   if (!d && up <= 0) return 1;
-  const at = world.project(r, ship.x, ship.y), foot = ship.radius * (1 + LIFT.grow * up);
+  const at = world.project(r, ship.x, ship.y), foot = ship.drawnReach * (1 + LIFT.grow * up);
   const cover = 1 - smoothstep(Math.hypot(sx - at.x, sy - at.y) / (foot + radius));
   const want = UNDER.depth * up * cover;
   if (!d) dims.set(thing, d = { k: 0, at: world.time });

@@ -49,6 +49,7 @@ import { START_STATIONS } from '../../src/sectors.js';
 import { ruinIdsOf } from '../../src/ruins.js';
 import { createLean, readLeanSettings } from './depth.js';
 import { createKick } from './ship-kick.js';
+import { readFeelSwitches } from './feel-switches.js';
 import { readStuntSwitches, createStuntFx } from './stunt-fx.js';
 import { CLOUD_LOOKS } from '../../src/clouds.js';
 import { setIslands, ISLAND_LOOK } from '../../src/islands.js';
@@ -239,6 +240,10 @@ export function createGame(env) {
   // may put the pilot's NORMAL or PRO aside (labs/graphics/stunt-fx.js readStuntSwitches). NORMAL or PRO is kept in this browser; nothing
   // else of it is saved.
   world.stunts = readStuntSwitches(GAME ? new URLSearchParams() : pageParams, saveBackend);
+  // The flight's feel (labs/graphics/feel-switches.js names each switch, its values and what it sets): every page lays the game's own,
+  // SX's picks of 2026-12-13 (the camera SOFT, the pulse, the knock STRUCK, the world's four groups); the lab's link may fly another
+  // (`?cam=`, `?impact=`, `?rocks=off` ...) and the deck's `?feel=`. The game reads no link: it flies its own whatever its link says.
+  readFeelSwitches(game, world, GAME ? null : pageParams);
   // The smoke clouds (chat W2, 2026-10-04; src/clouds.js), C3 FILL (the shade alone, no outline; SX, 2026-10-04): the game's since SX's
   // word of 2026-10-06 («почему-то нет облаков в космосе»), in the lab too.
   world.clouds = CLOUD_LOOKS.C3;
@@ -255,6 +260,7 @@ export function createGame(env) {
   setSecretHole(world, world.secretHole);
   const presentation = createWorldPresentation(world, labStyle);
   game.world = world; game.presentation = presentation;
+  presentation.pulse = game.pulse.level;
   presentation.reducedMotion = motionPreference.matches;
   // The souvenirs' band of light and their moving frames, and the droids' idle loops and oil, hold still under reduced motion
   // (src/souvenirArt.js, src/droidArt.js).
@@ -529,6 +535,9 @@ export function createGame(env) {
   } else {
     // The lab's drawer (labs/graphics/lab-drawer.js).
     installLabDrawer(game);
+    // The flight's feel as the lab flies it (labs/graphics/feel-switches.js): the deck's state, the pulse, the knock, the camera's kick
+    // and the console's springs, for a tool that flies the lab and reads what a blow was given; round 3's CAMERA as it stands (`cam`).
+    window.SPASER.feel = { deck: () => game.feel, pulse: game.pulse, impact: game.impact, kick: game.kick, panel: game.stuntFx.panel, cam: () => game.cam };
   }
 
   return game;

@@ -18,6 +18,7 @@ import { replaceRoster } from './pirateRoster.js';
 import { attachPirateCombat, finishPirateCombat } from './pirateCombat.js';
 import { onNewPirateDamaged, onNewPirateRemoved } from './pirateRoles.js';
 import { landedNow } from './trick.js';
+import { impulse, hullKnock } from './contact.js';
 import { applyPirateStyle, styleIdOf, temperTraits, hitMoves, scheduleReinforcement, stepReinforcement } from './pirateStyles.js';
 import { cancelAttack } from './pirateAttacks.js';
 import { contentAreas } from './mapContent.js';
@@ -453,6 +454,18 @@ export function resolvePirateHits(world) {
     }
     if (hit) {
       world.bullets.splice(bi, 1);
+      // The pilot's bolt has weight (the flight's feel's SHOTS, `world.feel.shots`): the pirate is knocked along the bolt's way past
+      // it, `knock` u/s over its mass, before it is hurt (one the bolt breaks comes apart with the knock on it), and the knock is told.
+      if (!theirs && world.feel.shots) {
+        const S = CONFIG.feel.shots, given = S.knock / CONFIG.ground.mass.pirate;
+        let ux = b.vx - hit.vx, uy = b.vy - hit.vy;
+        const len = Math.hypot(ux, uy);
+        if (len > 1e-6) {
+          ux /= len; uy /= len;
+          hit.vx += ux * given; hit.vy += uy * given;
+          world.emit('knocked', { sectorId: world.sector.id, x: b.x, y: b.y, nx: ux, ny: uy, speed: Math.round(given), what: 'pirate', by: 'shot' });
+        }
+      }
       world.hurtPirate(hit, theirs ? 'friendly' : 'shot', {
         amount: theirs ? (b.onPirates ?? C.hurt.friendly) : (b.damage ?? C.hurt.shot), x: b.x, y: b.y,
         aim: Math.atan2(-(b.vy - hit.vy), -(b.vx - hit.vx)),
@@ -498,13 +511,28 @@ export function resolvePirateHits(world) {
     // ... деталь цвета нашего корабля отлетает»): from the side the pirate met, along its way.
     world.damageShip(damage, 'pirate', { by: p.type, ram: true, pirateId: p.id, ...(landed ? { landed } : null),
       at: { x: ship.x - nx * ship.radius, y: ship.y - ny * ship.radius, vx: p.vx, vy: p.vy } });
+    // Under the flight's feel's MEETS (`world.feel.meets`) the two trade the blow by their masses (src/contact.js impulse, the
+    // pirate's CONFIG.ground.mass.pirate to the hull's 1): the hull is thrown back along the contact and the pirate the other way,
+    // where the pirate took the whole of it and the hull none. By the closing speed along the contact, a landing's too (its price
+    // above is by all the speed the hull had on it); before the pirate is hurt, so one the ram breaks comes apart with the blow on
+    // it and the hull has paid for it all the same. What the ram costs each is untouched.
+    const traded = world.feel.meets;
+    if (traded) {
+      const mass = CONFIG.ground.mass.pirate, along = Math.max(0, -((ship.vx - p.vx) * nx + (ship.vy - p.vy) * ny));
+      const j = impulse(along, mass, R.restitution);
+      p.vx -= (nx * j) / mass; p.vy -= (ny * j) / mass;
+      // (A hull the ram has just wrecked is the wreck's: it is not thrown.)
+      if (ship.alive) { ship.vx += nx * j; ship.vy += ny * j; hullKnock(world, nx, ny, j, 'pirate'); }
+    }
     if (taken > 0) world.hurtPirate(p, 'ram', {
       amount: taken,
       x: p.x + nx * p.radius, y: p.y + ny * p.radius, aim: Math.atan2(-ny, -nx),
     });
     if (world.pirates.includes(p)) {
-      const back = closing * (1 + R.restitution);
-      p.vx -= nx * back; p.vy -= ny * back;
+      if (!traded) {
+        const back = closing * (1 + R.restitution);
+        p.vx -= nx * back; p.vy -= ny * back;
+      }
       p.x = ship.x - nx * (ship.radius + p.radius + 1);
       p.y = ship.y - ny * (ship.radius + p.radius + 1);
       p.ramGrace = R.grace;

@@ -32,7 +32,7 @@ const flyingReference = (world) => !!world.ship?.chassis?.reference;
 // body is the chassis's, never this.
 function shipHalf(ship) {
   const m = ship.model, cells = (m.frames && m.frames[m.idleFrame]) || m.cells || [];
-  if (!cells.length) return { w: ship.radius, h: ship.radius };
+  if (!cells.length) return { w: ship.drawnReach, h: ship.drawnReach };
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const c of cells) { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }
   const R = CONFIG.render, s = m.scale ?? 1;
