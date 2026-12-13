@@ -29,10 +29,13 @@ import { MAP_PLACEMENT } from './mapContentConfig.js';
 // from it, the camera's lead (LEAD_MAX, CONFIG.camera.leadMax) and a big rock's 130 u; rocks laid or put back come no nearer
 // (`sector.spawnClear`, src/field.js refillClear). 1,300 and 1,900 until then, for the camera at 1. The lead counted is the game's camera's,
 // SOFT's (SX's pick of 2026-12-13, CONFIG.camera.leads.soft: a length of at most its `leadMax`), the farther of it and LEAD_MAX: 2,200
-// until then, 2,400 with it. (The lab's other leads, CONFIG.camera.leads, are not counted.)
+// until then, 2,400 with it, 2,300 since SOFT's lead was cut (2026-12-13). (The lab's other leads, CONFIG.camera.leads, are not counted.)
 const ZOOM = Object.freeze({ steps: Object.freeze([1, 0.9, 5 / 6]), start: 5 / 6 });
 const LEAD_MAX = 220;
-const SOFT_LEAD = Object.freeze({ lead: 0.40, leadMax: 440, round: true, nose: 100, noseAt: 700 });
+// SOFT's lead about halved (SX, 2026-12-13, having flown it in the game: «камера слишком динамично отлетает назад ... Слишком много
+// пространства освобождает, когда летит. Надо как-то умереннее»): the view stood some 220 u ahead of the hull at any speed past a crawl
+// (what it asks, less the follow's lag of 0.18 s of the speed); now some 110-125 u. It was { lead: 0.40, leadMax: 440, nose: 100 }.
+const SOFT_LEAD = Object.freeze({ lead: 0.30, leadMax: 330, round: true, nose: 60, noseAt: 700 });
 const UNSEEN = Math.ceil((Math.hypot(2560, 1600) / 2 / Math.min(...ZOOM.steps) + Math.max(LEAD_MAX, SOFT_LEAD.leadMax) + 130) / 100) * 100;
 
 export const CONFIG = {
