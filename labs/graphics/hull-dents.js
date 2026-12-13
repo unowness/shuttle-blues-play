@@ -12,17 +12,22 @@
 // labs/graphics/ship-scramble.js). A reload starts whole (never saved). The opening's damaged shuttle (labs/graphics/broken-ship.js) and
 // the respawn's mix draw over it.
 //
-// The looks (DENT_LOOKS) are the variants of the contact sheet of 2026-12-13 (sheet 888); `?dents=bent|turned|off` flies one in the lab.
-// The game wears DENTS.look: BENT, SX's pick («d1»).
+// The looks (DENT_LOOKS): SWAP, the game's since the evening of 2026-12-13 (SX: «когда врезается корабль куда-то, у него должны два соседних
+// символа типа поменяться местами ... Либо по горизонтали соседних, либо по вертикали соседних ... Надо по сетке там держаться»), and the
+// variants of the contact sheet of the same day (sheet 888), BENT his pick there («d1») until then; `?dents=swap|bent|turned|off` flies one
+// in the lab.
+//   SWAP    the struck cell and a neighbour of it on the grid, left, right, above or below, change places: each drawn exactly where the
+//           other stood, never turned, never between cells. A cell swapped once stays out of the next blow's way.
 //   BENT    the struck cell pushed in along the blow by `push` of a cell and tilted by `tilt` rad, the next nearest half as much the other
 //           way: the panel buckled, the car crumpled.
 //   TURNED  the struck cell turned a quarter (the damaged shuttle's B1 TURNED, SX's of 2026-12-12) and lifted out by `lift` of a cell:
 //           a part knocked loose and standing wrong.
 export const DENT_LOOKS = Object.freeze({
+  swap: Object.freeze({ code: 'D3', name: 'SWAP', swap: true, push: 0, tilt: 0, neighbour: 0, pushMost: 1, tiltMost: 0, turn: 0, lift: 0 }),
   bent: Object.freeze({ code: 'D1', name: 'BENT', push: 0.3, tilt: 0.4, neighbour: 0.5, pushMost: 0.55, tiltMost: 0.75, turn: 0, lift: 0 }),
   turned: Object.freeze({ code: 'D2', name: 'TURNED', push: 0, tilt: 0, neighbour: 0, pushMost: 0, tiltMost: 0, turn: Math.PI / 2, lift: 0.18 }),
 });
-export const DENTS = Object.freeze({ look: 'bent', every: 10, least: 4, most: 1 });
+export const DENTS = Object.freeze({ look: 'swap', every: 10, least: 4, most: 1 });
 
 // Glyphs a quarter turn leaves as they were (or nearly): TURNED passes them by for the next nearest.
 const ROUND = new Set([' ', '·', '•', 'o', 'O', '0', '@', '#', '+', '*', '█', '░', '▒', '▓', 'X', 'x']);
@@ -65,7 +70,8 @@ export function mendDents(state, max, was, now) {
   if (now >= max) { clearDents(state); return; }
   const lost = max - was, keep = lost > 0 ? Math.round((state.order.length * (max - now)) / lost) : 0;
   const gone = state.order.splice(0, Math.max(0, state.order.length - keep));
-  for (const key of gone) state.at.delete(key);
+  // (A swap is one entry for its two cells, `a|b`: both go back together.)
+  for (const entry of gone) for (const key of entry.split('|')) state.at.delete(key);
   state.byCell.clear();
 }
 
@@ -88,7 +94,24 @@ export function dentHull(state, ship, toward, amount, rng = Math.random) {
   const tx = ux * reach, ty = uy * reach;
   const near = live.map((c) => ({ c, g: Math.hypot(c.x * w - tx, c.y * h - ty) })).sort((a, b) => a.g - b.g).map((e) => e.c);
   const side = rng() < 0.5 ? -1 : 1;
-  if (L.turn) {
+  if (L.swap) {
+    // SWAP: the nearest cell not swapped yet with a neighbour on the grid (a step left, right, up or down) that is drawn, not swapped yet
+    // and another glyph; of its neighbours, one of the two nearest the blow, by chance.
+    const at = new Map(live.map((c) => [keyOf(c), c])), gap = new Map(near.map((c, i) => [c, i]));
+    let made = 0;
+    for (const a of near.slice(0, 8)) {
+      if (made >= n) break;
+      if (state.at.has(keyOf(a))) continue;
+      const ns = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => at.get(keyOf({ x: a.x + dx, y: a.y + dy })))
+        .filter((b) => b && b.ch !== a.ch && !state.at.has(keyOf(b))).sort((p, q) => gap.get(p) - gap.get(q));
+      if (!ns.length) continue;
+      const b = ns[ns.length > 1 && rng() < 0.5 ? 1 : 0], ka = keyOf(a), kb = keyOf(b);
+      state.at.set(ka, { dx: b.x - a.x, dy: b.y - a.y, turn: 0 });
+      state.at.set(kb, { dx: a.x - b.x, dy: a.y - b.y, turn: 0 });
+      state.order.push(`${ka}|${kb}`);
+      made++;
+    }
+  } else if (L.turn) {
     // TURNED: the nearest cells a turn would show on, not turned yet; past them, none.
     const free = near.slice(0, 6).filter((c) => !ROUND.has(c.ch) && !state.at.get(keyOf(c))?.turn);
     for (let k = 0; k < n && k < free.length; k++) {

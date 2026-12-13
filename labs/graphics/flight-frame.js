@@ -77,8 +77,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   const asked = (key, table, fallback) => table[String(game.pageParams?.get?.(key) ?? '').toUpperCase()] ?? table[fallback];
   const broken = createBrokenShip(), brokenLook = asked('broken', BROKEN_LOOKS, BROKEN.look);
   const brokenSmoke = { state: broken, style: asked('smoke', BROKEN_SMOKES, BROKEN.smoke) };
-  // The hull dented where it was struck (labs/graphics/hull-dents.js), in the look the game wears (SX's BENT); the lab's
-  // `?dents=turned|off` wears another or none (the contact sheet's variants of 2026-12-13).
+  // The hull dented where it was struck (labs/graphics/hull-dents.js), in the look the game wears (SX's SWAP); the lab's
+  // `?dents=bent|turned|off` wears another or none (the contact sheet's variants of 2026-12-13).
   const dentAsked = game.GAME ? '' : String(game.pageParams?.get?.('dents') ?? '').toLowerCase();
   const dentLook = dentAsked === 'off' ? null : DENT_LOOKS[dentAsked] ?? DENT_LOOKS[DENTS.look] ?? null;
   const dents = createDents(dentLook);

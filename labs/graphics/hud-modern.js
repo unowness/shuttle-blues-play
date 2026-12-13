@@ -388,11 +388,19 @@ export function drawModernHud(r, game, args) {
   // The top right corner, as wide as the radio: the stations being built under their B row at its left end, hanging down to C over the
   // locator (or the first flight's keys there, labs/graphics/starter-keys.js, the same way: their row, their rows under it; the two never
   // stand at once). The wallet stood at the right end of this row for a day, under the locator's right edge before, the stations top left.
-  // The wallet beside the fuel (SX, 2026-12-13: «деньги надо куда-то перенести», under the first flight's keys, the corner's own logic for
-  // the column under it; and 2026-10-08, of the deck: «деньги перенес бы рядом с топливом»): under FUEL, a row down, its end on the word's.
+  // The wallet on the legend's line, its end on the locator's right edge (SX, 2026-12-13: «деньги перемести просто справа от кнопки Legend
+  // под карту. Выровняй по правому краю карты»); under FUEL for an evening before, beside the fuel as asked on 2026-10-08. With no locator,
+  // under FUEL still.
   const fuelEnd = at.fuel.x + gw + m.capLeft;
-  const wallet = drawWallet(r, { wallet: { x: Math.round(fuelEnd - 240), y: Math.round(L.textT - m.textY + UI.row + S), w: 240, h: UI.row, alone: false } },
-    world.ledger.credits ?? 0);
+  // (Its figures' ink on the locator's line: their cells end past the last figure's ink by its right bearing, measured.)
+  const cash = String(world.ledger.credits ?? 0);
+  ctx.save(); ctx.font = r.font; ctx.textAlign = 'left';
+  const inkEnd = ctx.measureText?.(cash).actualBoundingBoxRight ?? Array.from(cash).length * cw;
+  ctx.restore();
+  const bearing = Array.from(cash).length * cw - inkEnd;
+  const walletBox = given.column ? { x: locBox.x, y: L.keyRowB, w: Math.round(locBox.w + m.lineHalf + bearing), h: UI.row, alone: false }
+    : { x: Math.round(fuelEnd - 240), y: Math.round(L.textT - m.textY + UI.row + S), w: 240, h: UI.row, alone: false };
+  const wallet = drawWallet(r, { wallet: walletBox }, world.ledger.credits ?? 0);
   if (wallet) out.avoid.push(wallet);
   const rightTop = out.column ? out.column.y : given.column ? locBox.y : H - L.M;
   const place = { x0: W - X - Wm, x1: W - X, rowTop: L.keyRowT, ink, capH: L.capH, down: true, under: S,
