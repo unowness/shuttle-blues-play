@@ -77,6 +77,10 @@ export const PREFS = Object.freeze({
   mapShape:   Object.freeze({ key: 'spaser.mapshape.v2',  area: 'local',   fallback: 'square', shape: '{"shape":"square"|"round"}' }),
   // The camera's height over the world (src/zoom.js, − and = and the pause's GRAPHICS > CAMERA; SX, 2026-10-17): a step of
   // CONFIG.camera.zoom, its start unless another is kept (null here: the steps are the owner's).
+  // The screens of the second kind (src/glScreen.js, SX's of 2026-12-13, the game's since his «заливай тогда их в паблик»): the look on V
+  // and, when a type's preset or a slider was moved by hand, the picks and the sliders. Nothing kept: the old display's choice, mapped
+  // (src/screenFx.js OLD_MODE_LOOK).
+  screen:     Object.freeze({ key: 'spaser.screen.v1',    area: 'local',   fallback: null,     shape: '{"look":code,"picks"?:{"tube"?,"tape"?,"lens"?:preset},"tweak"?:{type:{param:0..100}}}' }),
   zoom:       Object.freeze({ key: 'spaser.zoom.v1',      area: 'local',   fallback: null,     shape: '{"zoom":1|0.9|0.833} (a step, to a thousandth)' }),
   // The language the game's words are shown in (src/lang.js, the pause's GAMEPLAY > LANGUAGE; SX, 2026-10-22: «русской версии игры в
   // настройках или в паузе, прям можно сменить»): ENGLISH unless РУССКИЙ is kept. The save stays English whatever is shown.
@@ -117,6 +121,9 @@ export function writeJSON(name, value, store) {
 // The display's screen (src/display.js): one of `modes`, else the base.
 export const readDisplay = (modes, store) => { const kept = readJSON('display', store); return modes.includes(kept?.mode) ? kept.mode : PREFS.display.fallback; };
 export const writeDisplay = (mode, store) => writeJSON('display', { mode }, store);
+// The screen of the second kind (PREFS.screen): what was kept, or null; src/glScreen.js checks it.
+export const readScreen = (store) => { const kept = readJSON('screen', store); return kept && typeof kept.look === 'string' ? kept : null; };
+export const writeScreen = (state, store) => writeJSON('screen', state, store);
 
 // Sound on or off (O): on unless it was kept off.
 export const readSound = (store) => ({ on: readJSON('sound', store)?.on !== false });

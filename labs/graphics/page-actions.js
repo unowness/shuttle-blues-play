@@ -15,6 +15,7 @@ import { ROLES } from '../../src/roles.js';
 import { installLook } from '../../src/looks.js';
 import { takeModel } from '../../src/visualScale.js';
 import { writeDisplayMode, DISPLAY_LABELS } from '../../src/display.js';
+import { showScreenPlate } from './screen-deck.js';
 import { writeSoundPreference } from '../../src/audio.js';
 import { cursorLabel } from './cursor.js';
 import { QUEST_LINES as QL } from '../../src/questLines.js';
@@ -45,10 +46,16 @@ export function createPageActions(game, env = {}) {
     const was = crt.mode;
     if (mode) crt.setMode(mode); else crt.next();
     // A very large canvas is too dear for the filters' copies (CONFIG.crt.maxPixels): its pixel ratio gives way while one is on.
-    renderer.setPixelBudget(crt.enabled ? CONFIG.crt.maxPixels : Infinity);
+    renderer.setPixelBudget(crt.enabled ? crt.pixelBudget ?? CONFIG.crt.maxPixels : Infinity);
     world.ship.measureDrawing(renderer.cellW, renderer.cellH);
-    writeDisplayMode(crt.mode, saveBackend);
     if (crt.mode !== was) sound.play(crt.enabled ? 'crtOn' : 'crtOff');
+    // The screens of the second kind (src/glScreen.js) keep themselves (its `keep`); the lab says the look on its plate, the game in a toast.
+    if (crt.transient) {
+      if (!game.GAME) { showScreenPlate(game); return; }
+      notices.toast(crt.enabled ? `display ${crt.labelOf().toLowerCase()}` : 'display off', 'news', { fate: 'gone' });
+      return;
+    }
+    writeDisplayMode(crt.mode, saveBackend);
     notices.toast(`display ${DISPLAY_LABELS[crt.mode].toLowerCase()}`, 'news', { fate: 'gone' });
   }
 

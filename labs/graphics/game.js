@@ -41,6 +41,8 @@ import { LOOKS } from '../../src/looks.js';
 import { watchOlderTabs, tabsChannelName } from '../../src/tabs.js';
 import { createShipLook } from '../../src/shipLooks.js';
 import { Display, readDisplayMode } from '../../src/display.js';
+import { GlDisplay, glScreenSupported } from '../../src/glScreen.js';
+import { OLD_MODE_LOOK } from '../../src/screenFx.js';
 import { Sound, readSoundPreference } from '../../src/audio.js';
 import { grade, installGrade } from '../../src/grade.js';
 import { FrameClock } from '../../src/frameClock.js';
@@ -62,7 +64,7 @@ import { loadFrames } from '../../src/frames.js';
 import { language, loadLanguage, useLanguage } from '../../src/lang.js';
 import { createRadio } from './radio.js';
 import { readVolumes } from './volume-panel.js';
-import { readOpening } from '../../src/prefs.js';
+import { readOpening, readScreen, writeScreen } from '../../src/prefs.js';
 import { beginOpening, skipOpening } from '../../src/opening.js';
 import { createMouseFlight, readMouseReach } from './mouse-flight.js';
 import { createCursor, CURSORS } from './cursor.js';
@@ -187,9 +189,21 @@ export function createGame(env) {
   // The display's screens (src/display.js, SX's from the film-grade editor): the CRT's curved tube (the base, what a
   // browser starts on), an LCD panel, a VHS tape, or FLAT (for checks). V steps through them; the choice is remembered by
   // this browser, not by the save. `crt` keeps its name: the page talks to it as it did.
-  const crt = new Display(canvas, document.getElementById('crt'), { doc: document, now: env.now });
-  crt.setMode(readDisplayMode(saveBackend));
-  if (crt.enabled) renderer.setPixelBudget(CONFIG.crt.maxPixels);
+  // The screens of the second kind (src/glScreen.js, SX's of 2026-12-13, in the game since his «заливай тогда их в паблик»): three types
+  // and their looks drawn by one WebGL pass, V stepping through the looks, the pause's GRAPHICS > SCREEN setting them; kept under a key of
+  // their own (src/prefs.js screen), else the old display's choice mapped onto a look. Firefox keeps the screens above (its copy of the
+  // frame into a texture costs 8 ms, reports/2026-12-13-screens-gl.md), so does a browser with no WebGL2, and the lab's `?screens=old`;
+  // the lab's `?screen=LATE` starts on a look by its code.
+  const userAgent = String(env.window?.navigator?.userAgent ?? '');
+  const GL_SCREENS = pageParams.get('screens') !== 'old' && !/firefox/i.test(userAgent) && glScreenSupported(document);
+  const crt = GL_SCREENS
+    ? new GlDisplay(canvas, { doc: document, now: env.now, start: OLD_MODE_LOOK[readDisplayMode(saveBackend)] ?? 'TUBE' })
+    : new Display(canvas, document.getElementById('crt'), { doc: document, now: env.now });
+  if (!GL_SCREENS) crt.setMode(readDisplayMode(saveBackend));
+  else if (!GAME && pageParams.get('screen')) crt.setMode(pageParams.get('screen'));
+  else { const kept = readScreen(saveBackend); if (kept) crt.restore(kept); else crt.setMode(crt.startLook); }
+  if (GL_SCREENS) crt.keep = (state) => writeScreen(state, saveBackend);
+  if (crt.enabled) renderer.setPixelBudget(crt.pixelBudget ?? CONFIG.crt.maxPixels);
 
   // Sound (src/audio.js): on unless O turned it off, a display choice of this
   // browser like the tube. A browser lets a page make sound only after a key or a

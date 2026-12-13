@@ -33,6 +33,7 @@ import { lookById, ownedLooks } from '../../src/looks.js';
 import { paintById } from '../../src/paint.js';
 import { ownedCursors, cursorName } from '../../src/cursors.js';
 import { DISPLAY_LABELS, DISPLAY_MODES } from '../../src/display.js';
+import { FX_LOOKS, FX_TYPES, FX_TYPE_ORDER } from '../../src/screenFx.js';
 import { ROLES } from '../../src/roles.js';
 import { inBox } from '../../src/util.js';
 import { ZOOM_STEPS, zoomName } from '../../src/zoom.js';
@@ -184,7 +185,9 @@ export function createPause(game) {
     const { world, crt } = game, P = world.pilot, o = ownedNow();
     return [back('GRAPHICS'),
       { kind: 'heading', title: 'SCREEN' },
-      choice('DISPLAY', DISPLAY_MODES.map((mode) => ({ label: DISPLAY_LABELS[mode], worn: crt.mode === mode, run: () => game.toggleCrt(mode) }))),
+      // The lab's screens of the second kind (src/glScreen.js, `?screens=gl`) have a page of their own, SCREEN (SX's A ROWS on sheet 911, 2026-12-13).
+      crt.transient ? { kind: 'item', label: 'SCREEN', value: crt.labelOf(), page: 'screen', run: () => openPage('screen') }
+        : choice('DISPLAY', DISPLAY_MODES.map((mode) => ({ label: DISPLAY_LABELS[mode], worn: crt.mode === mode, run: () => game.toggleCrt(mode) }))),
       // The camera's height over the world, as − and = (src/zoom.js; SX, 2026-10-17: «на плюс-минус дать пользователю выбирать масштаб»);
       // kept in this browser.
       ...(game.zoom ? [choice('CAMERA', ZOOM_STEPS.map((z) => ({ label: zoomName(z), worn: game.zoom.value === z, run: () => game.setZoom(z) })))] : []),
@@ -211,6 +214,29 @@ export function createPause(game) {
       // other; kept in this browser, and the layout's kept offsets are mirrored with it. (LEGACY's: MODERN lays its corners itself.)
       ...(game.hudSide && game.interface?.style !== 'modern' ? [choice('SIDES', HUD_SIDES.map((side) => ({ label: HUD_SIDE_NAMES[side], worn: game.hudSide.locator === side,
         run: () => setHudSide(game.hudSide, side, game.saveBackend, game.hud.place) })))] : []),
+    ];
+  }
+  // The lab's SCREEN page (`?screens=gl`; SX's A ROWS of sheet 911, `labs/graphics/sketches/screen-window-sheet/`; SX, 2026-12-13, the screens as four types with a few sliders, «примерно как в Рагнароке»): the
+  // look whole, then each type's preset or OFF, then the sliders of the type touched last (or the first one on). The game behind the
+  // window is the preview: the screen is drawn over the pause too.
+  function screenRows() {
+    const { crt } = game;
+    const focus = (state.screenType && crt.picks[state.screenType]) ? state.screenType
+      : FX_TYPE_ORDER.find((t) => crt.picks[t]) ?? state.screenType ?? 'tube';
+    const t = FX_TYPES[focus], on = !!crt.picks[focus];
+    return [back('SCREEN'),
+      { kind: 'heading', title: 'LOOK' },
+      choice('LOOK', [...FX_LOOKS.map((l) => ({ label: l.name, worn: crt.mode === l.code, run: () => { crt.setMode(l.code); state.screenType = null; } })),
+        ...(crt.mode === 'CUSTOM' ? [{ label: 'CUSTOM', worn: true, run: () => {} }] : [])], { count: false }),
+      blank, { kind: 'heading', title: 'TYPES' },
+      ...FX_TYPE_ORDER.map((type) => choice(FX_TYPES[type].label, [null, ...Object.keys(FX_TYPES[type].presets)].map((preset) => ({
+        label: preset ?? 'OFF', worn: (crt.picks[type] ?? null) === preset,
+        run: () => { crt.setPreset(type, preset); state.screenType = type; } })), { count: false })),
+      blank, { kind: 'heading', title: on ? `${t.label} ${crt.picks[focus]}` : t.label },
+      ...Object.entries(t.params).map(([key, p]) => ({ kind: 'volume', label: p.label, steps: 20, dim: !on,
+        level: crt.paramValue(focus, key) / 100, value: on ? `${crt.paramValue(focus, key)}` : '',
+        set: (x) => { if (on) { crt.setParam(focus, key, x * 100); state.screenType = focus; } } })),
+      { kind: 'item', label: 'RESET SLIDERS', foot: true, run: () => crt.resetParams() },
     ];
   }
   function audioRows() {
@@ -353,7 +379,7 @@ export function createPause(game) {
     ];
   }
   const earnedWidgetsOf = (group) => earnedWidgets(game.world.ledger, group);
-  const PAGES = { graphics: graphicsRows, audio: audioRows, gameplay: gameplayRows, leave: leaveRows, layout: layoutRows };
+  const PAGES = { graphics: graphicsRows, audio: audioRows, gameplay: gameplayRows, leave: leaveRows, layout: layoutRows, screen: screenRows };
   function pauseRows() { return (PAGES[menu.page] ?? mainRows)(); }
 
   // The head's words (labs/graphics/pause-menu.js): on the main page PAUSE and, at the right, the last save, honest as saveWords says it (the
