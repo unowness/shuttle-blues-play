@@ -9,7 +9,6 @@ import { deckLayout } from './hud-layout.js';
 import { drawCockpitFrame } from './cockpit-frame.js';
 import { currentScheme, withInks } from './cockpit-scheme.js';
 import { shelfLayout, drawWallet } from './souvenir-shelf.js';
-import { drawCharm } from './charm.js';
 import { shoulderOf, drawTracker } from './tracker.js';
 import { backedText, keycap, keycapBox, KEYCAP_PAD } from './ui-parts.js';
 import { noteDuring, noteKeycap } from './clicks.js';
@@ -171,7 +170,6 @@ export function drawLabCockpit(r, world, input, { reducedMotion = false, shift =
   const still = steady && (steady.x || steady.y) && part !== 'deck';
   if (still) { r.ctx.save(); r.ctx.translate(steady.x, steady.y); }
   // (No charm in the layout before the shelf is given: shelfLayout's gate.)
-  if ((part === 'all' || part === 'shelf') && layout.charm) drawCharm(r, layout.charm, charm);
   if (still) r.ctx.restore();
   return layout;
 }

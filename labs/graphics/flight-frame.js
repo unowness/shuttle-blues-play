@@ -15,7 +15,6 @@ import { currentQuests, questTone } from '../../src/quests.js';
 import { drawLabCockpit } from './hud.js';
 import { drawScootyDeck } from './scooty-deck.js';
 import { flyingLoaner } from '../../src/loaner.js';
-import { stepCharm } from './charm.js';
 import { stepTracker } from './tracker.js';
 import { COCKPIT_FX, damageLevel, wearCockpit, shakeOffset, drawPieces, steerLight, mendCockpit, crackShape, drawCracked } from './cockpit-fx.js';
 import { keepFrame, startRespawn, respawning, handsOff, drawReboot, drawRisingShip, scrambleOf } from './respawn-fx.js';
@@ -57,9 +56,8 @@ import { interfaceGiven } from '../../src/opening.js';
 import { stepCursor, drawCursor, cursorSleep } from './cursor.js';
 import { cornerTile } from './ui-parts.js';
 import { drawHelmet } from './helmet.js';
-import { drawModernHud, wearNotch, stepModernFx, MODERN_HOLD } from './hud-modern.js';
+import { drawModernHud, wearNotch, stepModernFx } from './hud-modern.js';
 import { drawStarterKeys, starterKeysShown, starterKeysRows } from './starter-keys.js';
-import { hungCharm } from './charm.js';
 import { fitWorldLayer, inWorld } from '../../src/zoom.js';
 
 // Whether the last frame's interface drew the jump's scale (the helmet's notch: LEGACY's deck, MODERN's top notch once the deck is given; never
@@ -332,7 +330,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   const SLEEP_ARGS = Object.freeze({ after: 0.15 }), SOUND_ARGS = { active: false };
   const LEAN_ARGS = { calm: false, still: false };
   const HOVER_ARGS = { reducedMotion: false };
-  const MODERN_FX_ARGS = { share: 0, angle: 0, dt: 0, charmAt: null, charmId: null, wheelAt: null, thrust: 0, retro: 0, reducedMotion: false };
+  const MODERN_FX_ARGS = { share: 0, angle: 0, dt: 0, wheelAt: null, thrust: 0, retro: 0, reducedMotion: false };
   const CURSOR_ARGS = { hint: '', flying: false };
 
   // ------------------------------------------------------ what a frame changes ---
@@ -673,7 +671,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
       reducedMotion: feedback.reducedMotion, charm, tracker,
       shift: cockpitShift, steady: { x: -shake.x, y: -shake.y }, shelf: given.shelf };
     // MODERN: the whole interface under the shake (SX: «при столкновениях весь интерфейс трясется ... как будто бы это ... аугментированный
-    // интерфейс в шлеме»), the charm on its mount's reel, what tore off at the hull's last tenth falling (hud-modern.js).
+    // интерфейс в шлеме»), what tore off at the hull's last tenth falling (hud-modern.js).
     let modernOut = null;
     // The scale of a jump or a drift (stunt-fx.js scaleOf): in the helmet's notch, LEGACY's (drawHelmet) or MODERN's (hud-modern.js).
     const stuntScale = world.stunts ? scaleOf(stuntFx, { reducedMotion: feedback.reducedMotion }) : null;
@@ -681,12 +679,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     const starter = (modern || scooter) && starterKeysShown(world, tracker)
       ? { scheme: schemes.scheme(), can: world.ship.params().can, steering: game.steering?.mode } : null;
     if (modern) {
-      const hungId = given.shelf ? hungCharm(world) : null;
-      stepCharm(charm, world.ship, world.time, hungId, pageTime(), rawDt, feedback.reducedMotion, MODERN_HOLD);
-      charm.shown = false;
       const F = MODERN_FX_ARGS;
       F.share = world.ship.alive && world.hullMax > 0 ? world.hull / world.hullMax : 0; F.angle = world.ship.angle; F.dt = rawDt;
-      F.charmAt = game.lastHudLayout?.modern ? game.lastHudLayout.charmAt : null; F.charmId = hungId;
       F.wheelAt = game.lastHudLayout?.modern ? game.lastHudLayout.wheelAt : null; F.thrust = flown?.thrust ?? 0; F.retro = flown?.retro ?? 0;
       F.reducedMotion = feedback.reducedMotion;
       stepModernFx(game.modernFx, F);
@@ -727,12 +721,8 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     const drawShelfBlock = () => group('shelf', renderer, (r) => drawLabCockpit(r, world, brakeHands, { ...cockpitArgs, part: 'shelf' }));
     // What hangs is what the shelf's layout says (the opening's gate is its, labs/graphics/souvenir-shelf.js shelfLayout); the state keeps
     // swinging while the legend covers its place, so it is where it was when the legend folds.
-    if (!modern && !scooter) {
-      stepCharm(charm, world.ship, world.time, hudLayout?.charm?.id ?? null, pageTime(), rawDt, feedback.reducedMotion);
-      charm.shown = false;
-      if (covered) { /* the legend stands in its place */ }
-      else if (given.shelf) wiped('shelf', hudLayout?.shelf, drawShelfBlock);
-    }
+    // No charm hangs under LEGACY either since SX, 2026-12-13: «убери шармы»; the shelf's block is drawn (the wallet's place) with none.
+    if (!modern && !scooter && !covered && given.shelf) wiped('shelf', hudLayout?.shelf, drawShelfBlock);
     if (shake.x || shake.y) renderer.ctx.restore();
     if (COCKPIT_FX.shake && !modern && !scooter) drawPieces(renderer.ctx, fxNow);       // (the legacy deck's own pieces)
     game.lastHudLayout = hudLayout;

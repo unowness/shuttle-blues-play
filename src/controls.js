@@ -162,9 +162,6 @@ const ROWS = [
   { id: 'nextPaint', name: 'Pilot card: paint', on: 'card', keys: ['KeyC'], mouse: 'click:panel' },
   { id: 'nextCockpit', name: 'Pilot card: cockpit', on: 'card', keys: ['KeyK'], mouse: 'click:panel', shares: ['nextCursor'] },
   { id: 'nextLook', name: 'Pilot card: look', on: 'card', keys: ['KeyL'], mouse: 'click:panel', shares: ['sign'] },
-  // The charm that hangs from the locator (labs/graphics/charm.js; SX, 2026-10-08: «можно отключить отображание сувенира в карточке
-  // пилота»): none, then each souvenir found, in the order found. J, beside K and L, free everywhere.
-  { id: 'nextCharm', name: 'Pilot card: charm', on: 'card', keys: ['KeyJ'], mouse: 'click:panel' },
   { id: 'choose', name: 'Hangar: buy or fly', on: 'hangar', keys: ['Digit1', 'Enter'], mouse: 'click:row' },
   { id: 'addWord', name: 'Sign: add the word', on: 'sign', keys: ['Enter', 'NumpadEnter'], mouse: 'click:panel' },
   { id: 'removeWord', name: 'Sign: take a word off', on: 'sign', keys: ['Backspace'], mouse: 'click:row' },

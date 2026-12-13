@@ -4,7 +4,7 @@
 // notches at the screen's top and bottom, the gauges running on from their shoulders, the corners holding the rest.
 //
 // Two lines a side. The edge line, the margin in from the screen's top and bottom edges (28, SX's): the notches' shoulders, the gauges'
-// cubes, the charm's mount, the key rows' keycaps. The text line, S inside the cubes: every word along the edge on it (the task's line in
+// cubes, the key rows' keycaps. The text line, S inside the cubes: every word along the edge on it (the task's line in
 // the top notch, the gauges' words, BRAKES in the bottom notch, the key rows B, M, R and T). The air is the windows' (labs/graphics/
 // organism.js ORG: S from a line to its words, C from a line to content and from a block to the next).
 //   The notches: each a floor C past its words' capitals and C past their ends, its walls S curves to the edge line, its line ending there,
@@ -14,21 +14,21 @@
 //     no line of their own: HULL and FUEL beside the top notch, RET and THR (from a zero mark at its middle) and SPD beside the bottom one;
 //     each its word at its outer end and its number by the notch (THR and SPD by it); in colour sections.
 //   The stations being built (tracker.js, its rows hanging down: each its bar, S, its words, C to the next) in the top left corner under
-//     their B row, as wide as the radio, down to C over the quests; the radio (radio.js drawRadioModern) in the bottom left corner, its T
-//     row under it, the quests over it under their R row, both flush left; the locator (locator.js drawModernScope, round or square) in the
-//     bottom right corner, its M row and the wallet under it, its legend's rows over it while shown; the charm on a reel in a small mount
-//     on the edge line at the right column's axis. (The bottom's corners the other way round, the locator left and the radio and the
-//     quests right and flush right, until SX, 2026-10-19: «отзеркалил интерфейс в нижней части».)
+//     their B row, as wide as the radio, down to C over the radio; the radio (radio.js drawRadioModern) in the bottom left corner, its T
+//     row under it, flush left; the locator (locator.js drawModernScope, round or square) in the bottom right corner, its M row and the
+//     wallet under it, its legend's rows over it while shown; the quests in the top right corner under their R row, flush right and
+//     mirrored, where the charm hung on a reel until SX, 2026-12-13: «убери шармы ... Вместо шармов квеста повесь в верхний угол» (over the
+//     radio until then). (The bottom's corners the other way round, the locator left and the radio and the quests right and flush right,
+//     until SX, 2026-10-19: «отзеркалил интерфейс в нижней части».)
 //
 // It breaks as the deck did (SX: «новый интерфейс тоже как бы ломаться должен ... Вниз отрывается брелок, падает под квесты. Куда-то в бок
 // экрана улетает, в зависимости от того, поворачиваем мы или нет ... локатор тоже внешний край ломается с внутренним ... при столкновениях
 // весь интерфейс трясется»; then «радио не падает ... радио на месте остается, у него просто контур ломается ... лампочки пропадают»;
-// «учелок изгибы тоже сломать»; «на последних 30% из шкал пропадают квадратики рандомные ... как будто ... погасшие»): under BREAK.at of the
-// hull the charm tears off its cord and falls (past the locator), thrown aside by the ship's turn, whole again above BREAK.mend or back from a
-// wreck; the radio's holes go dark and its line breaks where it stands (radio.js), the locator's rings break, the notches wear and their
+// «учелок изгибы тоже сломать»; «на последних 30% из шкал пропадают квадратики рандомные ... как будто ... погасшие»): the radio's holes go dark and its line breaks where it stands (radio.js), the locator's rings break, the notches wear and their
 // walls break too, under BREAK.dead the gauges' cubes go out here and there; the page shakes all of it. Since 2026-10-16 (SX: «локатор во
 // время аварии разрушался побольше. Ну и радио в целом тоже. Например, вот этот диск может отвалиться да, в какой-то момент на 10%»): the
-// radio's wheel tears off with the charm under BREAK.at and falls, hopping off its socket, whole again with it; at a wreck (the deck's break
+// radio's wheel tears off under BREAK.at of the hull and falls, hopping off its socket, whole again above BREAK.mend or back from a wreck
+// (the charm tore off with it until it went, 2026-12-13); at a wreck (the deck's break
 // standing, cockpit-fx.js cockpitCrack) a crack runs across the locator's glass and its contour breaks all round (locator.js), the radio's
 // lamp goes out and most of its holes, its line broken all along (radio.js).
 import { ROLES } from '../../src/roles.js';
@@ -37,7 +37,6 @@ import { UI, uiMetrics } from '../../src/uiGrid.js';
 import { clamp, dimToContrast, noise3 } from '../../src/util.js';
 import { keyName } from '../../src/controls.js';
 import { readInterface, writeInterface, readMapShape, writeMapShape } from '../../src/prefs.js';
-import { drawSouvenirPicture } from '../../src/souvenirPictures.js';
 import { ORG } from './organism.js';
 import { BAR } from './cockpit-bar.js';
 import { drawWear, cockpitSpots, cockpitSeed, cockpitLevel, cockpitLight, cockpitCrack, barLengths, glintPaths } from './cockpit-fx.js';
@@ -48,7 +47,6 @@ import { drawQuestBoard, questGeometry, QUEST_FRAME } from './quest-list.js';
 import { drawRadioModern, RADIO_MODERN, radioSize, wheelModern } from './radio.js';
 import { drawTracker } from './tracker.js';
 import { drawWallet } from './souvenir-shelf.js';
-import { drawCharm, hungCharm, CHARM, HANG, charmPlace } from './charm.js';
 import { KEY_MARK_HALF, KEYCAP_PAD } from './ui-parts.js';
 import { sidePlaces } from './hud-sides.js';
 import { NOTCH_MODE, drawNotchScale } from './helmet.js';
@@ -79,23 +77,15 @@ export function setMapShape(ui, shape, store) {
 // ------------------------------------------------------------------------------------------------ the numbers
 
 // `margin` the edge line from the screen's top and bottom (SX: «сделай отступ пожалуйста 28»); `side` the corners' blocks (the stations,
-// the locator, the radio, the quests, the charm's mount and their key rows) from the screen's sides, a level in from the gauges on the edge
+// the locator, the radio, the quests and their key rows) from the screen's sides, a level in from the gauges on the edge
 // line (SX, 2026-10-17: «у текста и локатора по бокам побольше отступы ... 36»); `wide` the bottom notch's floor wider than BRAKES needs,
 // each side, the gauges keeping the width the narrower notch gave them (SX: «Добавь ... по 28 по бокам нижней челки»; 20 since 2026-10-17: «вместо 28
 // добавим по 20 ... По минус 8 с каждой стороны у панели брейков»); `s` and `c` the windows' air; a gauge's
 // cube as tall as the notch's line, the windows' squares' gap between two; a wall's S `run` times its drop; the fade at the edges, as high as
-// the margin, black at the edge to none; the mount's box, its reel and holes; `cord` the charm's chain from the reel's edge to the charm's
-// ring at rest, in the game's hangs (charm.js HANG). It was twice the game's (SX: «на 50% длиннее цепочку», then lower again on his
-// picture), drawn as a straight run of beads, an eyelet and the game's chain under it; one chain off the reel, a third shorter, since SX,
-// 2026-10-16: «у сувенира какая-то двойная цепочка, ты ее укороти на 1/3 и сделай просто без дополнительного скрепления в середине».
+// the margin, black at the edge to none.
 export const MODERN = Object.freeze({
   margin: 28, side: 36, wide: 20, s: ORG.S, c: ORG.C, cube: BAR.outer, gap: ORG.squareGap, run: 1.5, samples: 24,
   fade: Object.freeze([[0, 1], [0.3, 0.6], [0.65, 0.2], [1, 0]]),
-  mount: Object.freeze({ w: 64, round: 8, reel: 7, hub: 1.5, holes: 2, hole: 2, holePitch: 4 }), cord: (2 * 2) / 3,
-});
-// What the charm hangs from in MODERN (charm.js stepCharm, drawCharm): the reel, its chain `cord` hangs long from the reel's edge at rest.
-export const MODERN_HOLD = Object.freeze({
-  cord: MODERN.mount.reel + MODERN.cord * HANG - CHARM.pull / CHARM.stretch, from: MODERN.mount.reel, eyelet: false,
 });
 // The gauges' colour sections from their zero outward, as shares of their run: white, then the gauge's own ink in the last quarter, RET
 // amber, THR and SPD green; no red, nothing at the top speed is a danger (SX's G2 GREEN TOP on labs/graphics/sketches/hotfix-1017.html,
@@ -112,11 +102,11 @@ const inkAt = (sections, share) => sections.find(([to]) => share < to + 1e-9)?.[
 // THR and RET fill as the engine spools (SX, 2026-10-17: «тяга и задний ход, они должны постепенно набираться ... визуально хотя бы»): the
 // cubes lit follow the key held, up over `up` s from none to the whole half, down over `down` s; the world's push is as it was.
 export const GAUGE_FILL = Object.freeze({ up: 0.8, down: 0.3 });
-// The breaking: under `at` of the hull the charm tears off, above `mend` it hangs again; its fall: gravity (px/s²), its first hop, its throw
+// The breaking: under `at` of the hull the radio's wheel tears off, above `mend` it is whole again; its fall: gravity (px/s²), its throw
 // by the ship's turn (px/s for a rad/s) and its most. Under `dead` the gauges' cubes go out, up to `deadMost` of them at an empty hull, each
 // an out lamp (`deadInk`: the white at 5 %). A wall's breaks at each wear level (0-4).
 // The radio's wheel hops off its socket `wheelHop` px/s up, `wheelOff` px/s toward the screen's middle, and rolls `wheelRoll` rad a px/s.
-export const BREAK = Object.freeze({ at: 0.1, mend: 0.25, gravity: 1500, hop: -90, throwBy: 260, throwMax: 700, wheelHop: -420, wheelOff: 70, wheelRoll: 0.03,
+export const BREAK = Object.freeze({ at: 0.1, mend: 0.25, gravity: 1500, throwBy: 260, throwMax: 700, wheelHop: -420, wheelOff: 70, wheelRoll: 0.03,
   dead: 0.3, deadMost: 0.4, deadInk: 'rgba(255, 255, 255, 0.05)', walls: Object.freeze([0, 0, 1, 2, 3]) });
 
 // ------------------------------------------------------------------------------------------------ the lines
@@ -193,19 +183,15 @@ function fillPoly(ctx, points) {
   for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
   ctx.closePath(); ctx.fill(); ctx.restore();
 }
-function roundedRect(ctx, x, y, w, h, rr) {
-  ctx.beginPath(); ctx.moveTo(x + rr, y); ctx.arcTo(x + w, y, x + w, y + h, rr); ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr); ctx.arcTo(x, y, x + w, y, rr); ctx.closePath();
-}
 const union = (a, b) => (!a ? b : !b ? a : { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x),
   h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) });
 
 // ------------------------------------------------------------------------------------------------ the breaking
 
-// The page's state of what tore off, every field declared here: the charm's fall (`at` since when, null: hanging), the ship's last heading
-// and its turn (which throws the charm); `thr` and `ret` the THR and RET gauges' fill, 0..1 (GAUGE_FILL).
+// The page's state of what tore off, every field declared here: the radio's wheel's fall (`at` since when, null: in its socket), the
+// ship's last heading and its turn (which throws the wheel); `thr` and `ret` the THR and RET gauges' fill, 0..1 (GAUGE_FILL).
 export function createModernFx() {
-  return { charm: { at: null, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, id: null }, wheel: { at: null, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, R: 0 },
+  return { wheel: { at: null, x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0, R: 0 },
     heading: null, turn: 0, thr: 0, ret: 0 };
 }
 // A gauge's fill toward the control's `to` (0..1), at GAUGE_FILL's pace; at once for reduced motion.
@@ -219,10 +205,9 @@ function fly(P, step, reducedMotion) {
 }
 // The wheel as it stands still, turned by its roll alone (radio.js wheelModern's state).
 const STILL_WHEEL = Object.freeze({ tune: 0 });
-// One frame of it: `share` the hull's (0 when wrecked), `angle` the ship's heading, `dt` the page's seconds, `charmAt` where the charm
-// hangs now (its picture's middle, when one hangs and is drawn), `wheelAt` where the radio's wheel stands (radio.js `wheel`), `thrust` and
+// One frame of it: `share` the hull's (0 when wrecked), `angle` the ship's heading, `dt` the page's seconds, `wheelAt` where the radio's wheel stands (radio.js `wheel`), `thrust` and
 // `retro` the controls the world was stepped with.
-export function stepModernFx(fx, { share, angle, dt, charmAt = null, charmId = null, wheelAt = null, thrust = 0, retro = 0, reducedMotion = false }) {
+export function stepModernFx(fx, { share, angle, dt, wheelAt = null, thrust = 0, retro = 0, reducedMotion = false }) {
   const step = Math.min(0.05, Math.max(0, dt));
   fx.thr = fillToward(fx.thr, clamp(thrust, 0, 1), step, reducedMotion);
   fx.ret = fillToward(fx.ret, clamp(retro, 0, 1), step, reducedMotion);
@@ -231,16 +216,12 @@ export function stepModernFx(fx, { share, angle, dt, charmAt = null, charmId = n
     fx.turn += (d / step - fx.turn) * Math.min(1, step / 0.08);
   }
   fx.heading = angle;
-  const C = fx.charm, D = fx.wheel, thrown = clamp(-fx.turn * BREAK.throwBy, -BREAK.throwMax, BREAK.throwMax);
-  if (share >= BREAK.mend) C.at = D.at = null;
-  if (share <= BREAK.at && C.at == null && charmAt) {
-    C.at = 0; C.x = charmAt.x; C.y = charmAt.y; C.vx = thrown; C.vy = BREAK.hop * 0.6; C.a = 0; C.va = thrown / 180; C.id = charmId;
-  }
+  const D = fx.wheel, thrown = clamp(-fx.turn * BREAK.throwBy, -BREAK.throwMax, BREAK.throwMax);
+  if (share >= BREAK.mend) D.at = null;
   if (share <= BREAK.at && D.at == null && wheelAt?.on) {
     D.at = 0; D.x = wheelAt.x; D.y = wheelAt.y; D.R = wheelAt.R; D.vx = thrown * 0.5 + wheelAt.dir * BREAK.wheelOff; D.vy = BREAK.wheelHop;
     D.a = 0; D.va = D.vx * BREAK.wheelRoll;
   }
-  if (C.at != null) fly(C, step, reducedMotion);
   if (D.at != null) fly(D, step, reducedMotion);
 }
 
@@ -272,11 +253,11 @@ function breakWalls(ctx, n, level, seed) {
 // rows of the first flight's keys standing in the top left corner (labs/graphics/starter-keys.js; the stations being built hang under them
 // meanwhile). Returns what the page keeps of it: the boxes the page lays its groups and windows by, the rim marks' area, the radio's box.
 export function drawModernHud(r, game, args) {
-  const { world, tracker, radio, questBoard, charm } = game, fx = game.modernFx, ui = game.interface;
+  const { world, tracker, radio, questBoard } = game, fx = game.modernFx, ui = game.interface;
   const { given, brake, lamp, speed, maxSpeed, input, now, scopeArgs, reducedMotion, level, stuntScale = null } = args;
   const ctx = r.ctx, W = r.width, H = r.height, mid = W / 2, cw = r.cellW, m = uiMetrics(r), L = modernLines(r), ink = L.ink, S = MODERN.s, C = MODERN.c;
   const X = MODERN.side;
-  const out = { modern: true, deck: false, notch: !!given.deck, column: null, quests: null, radioArea: null, avoid: [], area: null, charm: null, wheelAt: null };
+  const out = { modern: true, deck: false, notch: !!given.deck, column: null, quests: null, radioArea: null, avoid: [], area: null, wheelAt: null };
 
   // The notches: the top one round the task's line (helmet.js, its floor and row in NOTCH_MODE), the bottom one round BRAKES.
   const h = game.notices.notch(r);
@@ -391,14 +372,14 @@ export function drawModernHud(r, game, args) {
   if (D.at != null && D.y < H + D.R) {
     ctx.save(); ctx.translate(D.x, D.y); ctx.rotate(D.a); wheelModern(ctx, 0, 0, D.R, STILL_WHEEL, false); ctx.restore();
   }
-  // Where the quests stand: their R row C over the radio's top (or on the bottom line with none), the plates S over the row.
-  const qx = q.x + dx, qRow = Math.round((radioArea ? radioArea.y : L.keyRowB + ink.top + C) - C - ink.bottom);
-  const qGeo = questGeometry(r, q.width), qCount = questBoard.plates.length, qListH = qCount ? qCount * (qGeo.height + QUEST_FRAME.gap) - QUEST_FRAME.gap : 0;
-  const qListTop = Math.round(qRow + ink.top - S - qListH);
+  // Where the quests stand: in the top right corner, where the charm hung until SX, 2026-12-13 («убери шармы ... Вместо шармов квеста
+  // повесь в верхний угол»): their R row on the top line, flush right (the plates mirrored, sidePlaces 'left'), the plates S under the
+  // row. (Over the radio in the bottom left, flush left, until then.)
+  const qr = sidePlaces(r, 'left').quests, qdx = Math.round(W - X - (qr.left + (qr.width ?? q.width))), qx = qr.x + qdx, qRow = L.keyRowT;
+  const qListTop = Math.round(qRow + ink.bottom + S);
 
-  // The stations in the top left corner under their B row, as wide as the radio, down to C over the quests (over the locator, C, until the
-  // bottom's corners were mirrored).
-  const leftTop = given.quests ? Math.min(qListTop, qRow + ink.top) : radioArea ? radioArea.y : H - L.M;
+  // The stations in the top left corner under their B row, as wide as the radio, down to C over the radio.
+  const leftTop = radioArea ? radioArea.y : H - L.M;
   // Under the first flight's keys while they stand: their last row's ink, C, then the B row's ink.
   const keysRows = args.starterRows ?? 0, rowT = keysRows ? Math.round(L.keyRowT + (keysRows - 1) * UI.row + ink.bottom + C - ink.top) : L.keyRowT;
   const place = { x0: X, x1: X + Wm, rowTop: rowT, ink, capH: L.capH, down: true, under: S,
@@ -407,57 +388,22 @@ export function drawModernHud(r, game, args) {
   const stations = drawTracker(r, tracker, place);
   if (stations) out.avoid.push(stations);
 
-  // The charm's mount on the edge line at the right column's axis (the charm's right edge on the quests'), the charm on its reel's cord;
-  // torn off, it falls past the locator.
-  const right = W - X, charmId = given.shelf ? hungCharm(world) : null, art = charmId ? charmPlace(r).inks.get(charmId) : null;
-  const hx = Math.round(right - (art ? (art.x1 - art.x0) / 2 : CHARM.size / 2)) + 0.5;
-  const mount = { x: Math.round(hx - MODERN.mount.w / 2), y: L.M, w: MODERN.mount.w, h: Math.round(L.capsT + L.capH - L.M) };
-  let charmAt = null;
-  if (charmId) {
-    const reelY = mount.y + mount.h / 2, mn = MODERN.mount;
-    ctx.save(); ctx.lineWidth = 1;
-    roundedRect(ctx, mount.x + 0.5, mount.y + 0.5, mount.w - 1, mount.h - 1, mn.round); ctx.fillStyle = ROLES.backing; ctx.fill(); ctx.strokeStyle = ROLES.structure; ctx.stroke();
-    ctx.beginPath(); ctx.arc(hx, reelY, mn.reel, 0, 2 * Math.PI); ctx.stroke();
-    ctx.fillStyle = ROLES.structure; ctx.beginPath(); ctx.arc(hx, reelY, mn.hub, 0, 2 * Math.PI); ctx.fill();
-    ctx.fillStyle = ROLES.textPrimary; ctx.beginPath(); ctx.arc(hx + mn.reel * 0.55, reelY - mn.reel * 0.35, 1, 0, 2 * Math.PI); ctx.fill();
-    ctx.fillStyle = ROLES.structure;
-    for (const dir of [-1, 1]) for (let i = 0; i < mn.holes; i++) for (let j = 0; j < mn.holes; j++) {
-      const gx = hx + dir * (mn.reel + S + i * mn.holePitch) - (dir < 0 ? mn.hole : 0), gy = reelY - mn.holePitch / 2 + j * mn.holePitch - mn.hole / 2;
-      ctx.fillRect(Math.round(gx), Math.round(gy), mn.hole, mn.hole);
-    }
-    ctx.restore();
-    out.avoid.push(mount);
-    // The charm on its one chain off the reel, swinging from it.
-    if (fx.charm.at == null) {
-      drawCharm(r, { id: charmId, x: hx, y: reelY }, charm, MODERN_HOLD);
-      if (charm.shown && charm.box) { charmAt = { x: charm.box.x + charm.box.w / 2, y: charm.box.y + charm.box.h / 2 }; out.charm = charm.box; }
-    }
-  }
-  out.charmAt = charmAt;
-  // A torn charm falling, thrown aside by the ship's turn.
-  const fall = fx.charm;
-  if (fall.at != null && fall.id && fall.y < H + CHARM.size) {
-    const half = CHARM.size / 2;
-    ctx.save(); ctx.translate(fall.x, fall.y); ctx.rotate(fall.a);
-    drawSouvenirPicture(r, fall.id, -half, -half, CHARM.size, 1, { whole: true });
-    ctx.restore();
-  }
-
-  // The quests over the radio under their R row.
+  // The quests in the top right corner under their R row, mirrored.
   if (given.quests) {
-    drawQuestBoard(r, questBoard, qx, qListTop, now, world.ledger.clock, { reducedMotion, button: null, attached: args.attached, width: q.width,
-      focusId: args.focusId, markedIds: args.markedIds, mirror: q.mirror, bearingOf: args.bearingOf, pointer: args.pointer });
-    const head = drawColumnButton(r, { x0: qx + q.button.inset, edge: qx + q.button.edge, rowTop: qRow, key: keyName('nextQuest'), word: 'QUESTS', turn: 1,
-      name: 'quests:button', over: args.attached ? true : null, axis: q.mirror ? 2 * qx + Math.round(q.width) : null });
+    drawQuestBoard(r, questBoard, qx, qListTop, now, world.ledger.clock, { reducedMotion, button: null, attached: args.attached, width: qr.width,
+      focusId: args.focusId, markedIds: args.markedIds, mirror: true, bearingOf: args.bearingOf, pointer: args.pointer });
+    const head = drawColumnButton(r, { x0: qx + qr.button.inset, edge: qx + qr.button.edge, rowTop: qRow, key: keyName('nextQuest'), word: 'QUESTS', turn: 0,
+      name: 'quests:button', over: args.attached ? true : null, axis: 2 * qx + Math.round(qr.width ?? q.width) });
     questBoard.hintBox = head;
     if (questBoard.box) questBoard.box = union(questBoard.box, head);
-    out.quests = union(questBoard.box ?? head, radioArea);
-  } else out.quests = radioArea;
+    out.quests = questBoard.box ?? head;
+    out.avoid.push(out.quests);
+  }
 
-  // The marks on the rim keep inside what the corners and the notches leave: the stations, the quests and the radio on the left, the
-  // locator and the charm's mount on the right.
-  const leftCol = Math.max(stations ? stations.x + stations.w : 0, out.quests ? out.quests.x + out.quests.w : 0);
-  const rightCol = Math.min(given.column ? locBox.x : W - X - Math.round(side), out.charm ? out.charm.x : W, charmId ? mount.x : W);
+  // The marks on the rim keep inside what the corners and the notches leave: the stations and the radio on the left, the locator and
+  // the quests on the right.
+  const leftCol = Math.max(stations ? stations.x + stations.w : 0, radioArea ? radioArea.x + radioArea.w : 0);
+  const rightCol = Math.min(given.column ? locBox.x : W - X - Math.round(side), out.quests ? out.quests.x : W);
   out.area = { x0: leftCol + UI.vector.space, x1: rightCol - L.M, y0: h.y + BAR.outer / 2 + UI.vector.group, y1: floorB - BAR.outer / 2 - UI.vector.group };
   out.locator = given.column ? locBox : null;
   out.stations = stations;

@@ -860,6 +860,49 @@ function roundedRect(ctx, x, y, w, h, rr) {
 }
 // `box` its contour's box (whole pixels, square), `shape` 'round' or 'square', `level` its wear (0-4), `seed` where its breaks fall, `wreck`
 // the deck's break at a wreck while it stands (cockpit-fx.js cockpitCrack: its `seed` where the crack runs), or null.
+// What the scope's glass holds under its marks, SX's S2·B SWEEP of sheet 887 (2026-12-13, «убери крестовину закругленную ... Придумай ее
+// технологичнее и прикольнее»; then «Радар чуть прозрачнее пусть проявляет объекты вокруг, они пропадают со временем снова, пока не пройдет
+// еще круг»): a grid of dots, every `major`th a square of two, a radar's beam turning once every `sweep` s with a faint trail of `trail` rad
+// behind it, and the sector, the range and the heading read out in the corners (the rounded cross, two rounded squares and a cross,
+// until then). A mark is lit as the beam passes it and fades out over the turn (`revealOf`), down to `rest` of its light; the marks the
+// scope holds on its rim (the route, a quest, a flag, a pirate) are never faded. Under reduced motion no beam turns and every mark is lit.
+export const SCOPE_FIELD = Object.freeze({ pitch: 12, major: 4, sweep: 4, trail: 0.9, trailLines: 28, beam: 0.55, glow: 0.18, rest: 0, fade: 1.4 });
+// The beam's angle now (rad, from the screen's right, clockwise), or null when none turns.
+const beamAt = (now, reducedMotion) => (reducedMotion ? null : ((now / SCOPE_FIELD.sweep) % 1) * Math.PI * 2 - Math.PI / 2);
+// How lit a mark at (dx, dy) from the middle is: 1 just after the beam passed it, fading to `rest` over the turn.
+export function revealOf(beam, dx, dy) {
+  if (beam === null) return 1;
+  const F = SCOPE_FIELD, behind = (((beam - Math.atan2(dy, dx)) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  return F.rest + (1 - F.rest) * (1 - behind / (2 * Math.PI)) ** F.fade;
+}
+function drawScopeField(r, g, world, beam) {
+  const ctx = r.ctx, { cx, cy, inner, square } = g, F = SCOPE_FIELD;
+  const n = Math.floor(inner / F.pitch);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const x = cx + i * F.pitch, y = cy + j * F.pitch;
+    if ((i === 0 && j === 0) || (!square && Math.hypot(x - cx, y - cy) > inner)) continue;
+    const major = i % F.major === 0 && j % F.major === 0;
+    ctx.fillStyle = major ? ROLES.structure : ROLES.shadow;
+    if (major) ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+    else ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  }
+  if (beam !== null) {
+    const reach = square ? inner * Math.SQRT2 : inner;
+    ctx.save(); ctx.lineWidth = 1; ctx.strokeStyle = ROLES.structure;
+    for (let k = F.trailLines; k >= 0; k--) {
+      const a = beam - (k / F.trailLines) * F.trail;
+      ctx.globalAlpha = k === 0 ? F.beam : F.glow * (1 - k / F.trailLines);
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * reach, cy + Math.sin(a) * reach); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const m = uiMetrics(r), cw = r.cellW, pad = 8, heading = ((((world.ship.angle + Math.PI / 2) * 180) / Math.PI) % 360 + 360) % 360;
+  const word = (text, x, y, ink, right = false) => r.text(text, Math.round(right ? x - Array.from(text).length * cw + m.capLeft : x - m.capLeft), Math.round(y), ink, 1);
+  const top = cy - inner + pad - m.capTop, bottom = cy + inner - pad - m.capBottom;
+  word(sectorById(world.sector?.id)?.label ?? '', cx - inner + pad, top, ROLES.textSecondary);
+  word(`R ${(LOCATOR_RANGE / 1000).toFixed(1)}K`, cx + inner - pad, top, ROLES.textHint, true);
+  word(`HDG ${String(Math.round(heading) % 360).padStart(3, '0')}`, cx - inner + pad, bottom, ROLES.textHint);
+}
 export function drawModernScope(r, world, { box, shape = 'square', reducedMotion = false, flags = [], quests = [], task = null, level = 0, seed = 1, wreck = null, now = 0 }) {
   const ctx = r.ctx, S = MODERN_SCOPE, cx = box.x + box.w / 2, cy = box.y + box.h / 2, square = shape === 'square';
   const inner = box.w / 2 - 0.5 - S.apart, dotRound = Math.max(0, S.round - S.apart);
@@ -874,29 +917,25 @@ export function drawModernScope(r, world, { box, shape = 'square', reducedMotion
     ctx.fill();
     // What it holds, inside the rim.
     ctx.save(); rim(inner); ctx.clip();
-    ctx.strokeStyle = ROLES.shadow; ctx.beginPath();
-    for (const f of [0.33, 0.66]) {
-      if (square) { const h = inner * f; roundedRect(ctx, cx - h, cy - h, 2 * h, 2 * h, h * 0.45); ctx.stroke(); ctx.beginPath(); }
-      else ctx.arc(cx, cy, inner * f, 0, Math.PI * 2);
-    }
-    for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { ctx.moveTo(cx + dx * 12, cy + dy * 12); ctx.lineTo(cx + dx * (inner - 8), cy + dy * (inner - 8)); }
-    ctx.stroke();
+    const beam = beamAt(now, reducedMotion), lit = (x, y) => { ctx.globalAlpha = revealOf(beam, x - cx, y - cy); };
+    drawScopeField(r, { cx, cy, inner, square }, world, beam);
     for (const body of projectLocatorContacts(locatorBodies(world), inner)) {
       const [x, y] = at(body.x, body.y);
-      drawMark(ctx, x, y, body.kind, ROLES.textSecondary, Math.max(2, body.radius / LOCATOR_RANGE * inner));
+      lit(x, y); drawMark(ctx, x, y, body.kind, ROLES.textSecondary, Math.max(2, body.radius / LOCATOR_RANGE * inner));
     }
-    for (const rock of projectLocatorContacts(locatorRocks(world), inner)) { const [x, y] = at(rock.x, rock.y); drawMark(ctx, x, y, 'rock', ROLES.textSecondary); }
+    for (const rock of projectLocatorContacts(locatorRocks(world), inner)) { const [x, y] = at(rock.x, rock.y); lit(x, y); drawMark(ctx, x, y, 'rock', ROLES.textSecondary); }
+    ctx.globalAlpha = 1;
     const contacts = projectLocatorContacts(radarContacts(world, { flags, quests, task }), inner).sort((a, b) => Number(a.priority) - Number(b.priority));
     const contactInk = (contact) => (contact.blink ? CONFIG.cache.sparkColor : contact.color ?? MARK_COLOR[contact.kind] ?? ROLES.textSecondary);
-    const markAt = (contact, x, y) => {
-      if (contact.blink) ctx.globalAlpha = markBlinkAlpha(world.time, reducedMotion);
+    const markAt = (contact, x, y, seen = 1) => {
+      ctx.globalAlpha = seen * (contact.blink ? markBlinkAlpha(world.time, reducedMotion) : 1);
       drawMark(ctx, x, y, contact.kind, contactInk(contact), 4, contact.heading);
       ctx.globalAlpha = 1;
     };
     // The marks the scope holds on its rim when they are far (radarContacts' priority ones, held as the route is, and a pirate up to
     // PIRATE_RANGE) are drawn over the shade (below); the rest, each within its range, roll under the rim as they near it.
     const holds = (contact) => contact.priority || contact.kind === 'pirate';
-    for (const contact of contacts) if (!holds(contact)) { const [x, y] = at(contact.x, contact.y); markAt(contact, x, y); }
+    for (const contact of contacts) if (!holds(contact)) { const [x, y] = at(contact.x, contact.y); markAt(contact, x, y, revealOf(beam, x - cx, y - cy)); }
     const triangle = locatorShipTriangle(world.ship.angle);
     ctx.fillStyle = ROLES.backing; ctx.strokeStyle = ROLES.textPrimary; ctx.beginPath();
     triangle.forEach((point, index) => ctx[index ? 'lineTo' : 'moveTo'](cx + point.x, cy + point.y));

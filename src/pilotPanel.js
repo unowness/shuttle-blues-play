@@ -185,9 +185,6 @@ export const COCKPIT_KEY = 'K';
 // The key that puts on the next look owned (src/looks.js, SX 2026-10-02: «В карточку пилота добавь переключение стилей»),
 // shown in the LOOK line under COCKPIT. The pilot owns two from the start (NOW, ORIGINAL), so it always has a key.
 export const LOOK_KEY = 'L';
-// The key that hangs the next souvenir from the locator as a charm (labs/graphics/charm.js; SX, 2026-10-08): none, then each kind found in
-// the order found. Its line, CHARM, stands under the souvenirs' tiles in the card (labs/graphics/windows.js); the old painter below has none.
-export const CHARM_KEY = 'J';
 
 // The key line and the message at its end, in `room` columns: the words
 // shorten before the message is cut. No placing keys since 2026-10-01: the cockpit's

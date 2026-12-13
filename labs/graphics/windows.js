@@ -10,13 +10,13 @@ import { CONFIG } from '../../src/config.js';
 import { ROLES } from '../../src/roles.js';
 import { PALETTE } from '../../src/palette.js';
 import { UI } from '../../src/uiGrid.js';
-import { COMPACT_NAMES, fitText } from '../../src/interface.js';
+import { fitText } from '../../src/interface.js';
 import { COLLECTIBLES, WORDS } from '../../src/progression.js';
 import { findDef } from '../../src/rewards.js';
 import { sectorById, stationDefById } from '../../src/sectors.js';
 import { shipById, shipModel } from '../../src/hangar.js';
 import { shipLookModel, lookDrawing } from '../../src/shipLooks.js';
-import { journey, CHARM_NONE } from '../../src/pilot.js';
+import { journey } from '../../src/pilot.js';
 import { paintById } from '../../src/paint.js';
 import { lookById } from '../../src/looks.js';
 import { specialById, specialModel } from '../../src/specialShips.js';
@@ -48,7 +48,7 @@ const NAME_COLS = 14;                       // the name field's columns: a name'
 
 // SX's sketch W-ORG R3 (2026-10-16, labs/graphics/organism.js; before it his V5 ONE PAGE of 2026-10-13): the ladder's L, 960 x 720, two panes.
 //   the pilot's (`left` columns): the name with its N RENAME beside it; the ship flown drawn in a square as tall as its four figures beside it
-//   (its class and its role went: SX, «я бы удалил ... сделал бы там компактнее»); the four switches (PAINT, COCKPIT, LOOK, CHARM, each VALUE ‹ ›:
+//   (its class and its role went: SX, «я бы удалил ... сделал бы там компактнее»); the three switches (PAINT, COCKPIT, LOOK; CHARM went with the charm, SX 2026-12-13: «убери шармы»; each VALUE ‹ ›:
 //   a click steps one, on its ‹ back, and ← → step the one under the pointer; in the lab, under SHOTS, a fifth, GUN); the collection, each
 //   part its name and its count over a row of squares across the column (SX: «на всю ширину», «4/12 без пробелов»); the tallies; the JOURNEY
 //   at the foot, the share of it all.
@@ -126,17 +126,15 @@ export function drawPilotCard(r, world, ui) {
   });
   // The switches, a row each: the label, VALUE ‹ › flush right. The row is a button: the focus bar under the pointer.
   k = a.next(a.yb(k + CARD.figures - 1));
-  const hung = P.charm !== CHARM_NONE && P.charm !== null ? COLLECTIBLES.find((d) => d.id === P.charm) : null;
   // Each its row's id, its label, the value worn, and what is new on it (src/pilot.js FRESH_KINDS): `kind`, and `worn` the id of the value worn.
   // LOOK's row says INTERFACE (SX, 2026-12-02: «Лучше, кстати, написать не лук, а интерфейс»; its id and its key stay `look`).
   const switches = [
     ['paint', 'PAINT', paintById(P.paint)?.label ?? 'STANDARD', 'paint', P.paint],
     ['cockpit', 'COCKPIT', P.cockpit ? specialById(P.cockpit)?.cockpit.label ?? 'STANDARD' : 'STANDARD', 'cockpit', P.cockpit],
     ['look', 'INTERFACE', lookById(P.look)?.name ?? 'NOW', 'look', P.look],
-    ['charm', 'CHARM', hung ? COMPACT_NAMES[hung.id] ?? hung.label : 'NONE', 'charm', hung?.id ?? null],
   ];
   // GUN, the lab's while its SHOTS flies (`world.feel.shots`; SX, 2026-12-13: «в карточку пилота разные слоты для пушек»): the world's
-  // gun (CONFIG.feel.guns), nothing new on it ever. Without SHOTS the card is the game's four rows.
+  // gun (CONFIG.feel.guns), nothing new on it ever. Without SHOTS the card is the game's three rows.
   if (world.feel.shots) switches.push(['gun', 'GUN', (CONFIG.feel.guns[world.gun] ?? CONFIG.feel.guns.single).name, 'gun', null]);
   const backs = {};
   switches.forEach(([id, label, said, kind, worn], i) => {
@@ -218,7 +216,7 @@ export function drawPilotCard(r, world, ui) {
   else win.foot([{ key: back, words: 'CLOSE', id: 'key:back' }], [{ key: '← → ↑ ↓', words: 'CHOOSE', id: 'key:choose', quiet: true }],
     { message: ui.message ? { text: ui.message, ink: INK.text } : null });
   return { nameBox, paintBox: win.boxes.get('paint') ?? null, cockpitBox: win.boxes.get('cockpit') ?? null, lookBox: win.boxes.get('look') ?? null,
-    charmBox: win.boxes.get('charm') ?? null, gunBox: win.boxes.get('gun') ?? null, backs, tiles, box: win.box, boxes: win.boxes, layout: CARD };
+    gunBox: win.boxes.get('gun') ?? null, backs, tiles, box: win.box, boxes: win.boxes, layout: CARD };
 }
 
 // ================================================================================================================================
