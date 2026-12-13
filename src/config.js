@@ -54,16 +54,23 @@ export const CONFIG = {
   // дыма тоже убери»), came back that evening with three contours inside it («верни контур ... в глубине дыма просто рисуй еще несколько
   // контуров»), and since 2026-10-08 is the front's alone («Нарисовать один контур только внешний, в глубине простая заливка ...
   // максимально экономно ... это условность не должна забирать ресурсы»).
-  smoke: { ink: '#7B7BA9', shade: 0.28, edge: 0.35 },
+  // Quieter since 2026-12-13 (SX: «Мне не нравится внешний вид тумана яркость света на астероидах и упругие облака, нужно более тихие
+  // сведенные оттенки»; his pick C QUIET on sheet 874, labs/graphics/sketches/space-quiet-sheet/): the same lilac, the '░' at 0.25 and the
+  // outline at 0.31 (0.28 and 0.35 until then), 1.25:1 and 1.35:1 on black through SPAWN SOFT. Its other on the sheet, B ONE INK, wore
+  // the clouds' blue for the fog and the islands.
+  smoke: { ink: '#7B7BA9', shade: 0.25, edge: 0.31 },
   // The smoke clouds' own since 2026-12-02 (src/cloudDraw.js; SX: «облака ... пусть они будут, во-первых, синие, цвет астероидов типа.
   // Во-вторых, они тоже должны быть поярче, их вообще не видно»; his pick C2 ROCK+ on sheet 762, labs/graphics/sketches/space-clouds-sheet/):
   // `ink` the rocks' shaded half's (labs/graphics/art-tones.js ROCK_INKS.shade), the '░' at `shade` 0.85, 2.3:1 on black through SPAWN
-  // SOFT (they wore `smoke` above, 1.3:1). The fog past a dead edge keeps `smoke`.
-  cloud: { ink: '#4E667C', shade: 0.85 },
+  // SOFT (they wore `smoke` above, 1.3:1). The fog past a dead edge keeps `smoke`. Quieter since SX's C QUIET of 2026-12-13 (sheet 874,
+  // `smoke` above): the '░' at 0.71, 1.9:1.
+  cloud: { ink: '#4E667C', shade: 0.71 },
   // The cloud islands (src/islands.js, src/islandDraw.js; SX, 2026-12-02: «фиолетовые облака. Они выглядят как боковой туман и отталкивают»):
   // the fog past a dead edge's lilac (`smoke.ink`), its '░' at `shade` and its outline at `edge`, brighter than the edge's: SX's I2 BRIGHT on
-  // sheet 763 (labs/graphics/sketches/space-islands-sheet/), 2.0:1 and 3.1:1 on black through SPAWN SOFT (the edge's 1.3 and 1.4).
-  island: { ink: '#7B7BA9', shade: 0.55, edge: 0.8 },
+  // sheet 763 (labs/graphics/sketches/space-islands-sheet/), 2.0:1 and 3.1:1 on black through SPAWN SOFT (the edge's 1.3 and 1.4). Quieter
+  // since SX's C QUIET of 2026-12-13 (sheet 874, `smoke` above), still lilac: the '░' at 0.42 and the outline at 0.61, 1.6:1 and 2.2:1, the
+  // outline as loud as a rock's shaded half and under its lit one.
+  island: { ink: '#7B7BA9', shade: 0.42, edge: 0.61 },
 
   render: {
     fontSize: 15,          // px; cell width is measured from the font, height is derived

@@ -20,8 +20,8 @@ import { underShip } from './trick.js';
 export const CLOUD_INK = CONFIG.cloud.ink;
 
 // The look's numbers beside the fog's (CONFIG.sector.boundary.fog): how thick a cell is to be smoke (`front`, where the outline ran
-// when there was one), the noise's blocks in cells (the fog's 2 and 6) and its weights. The shade is CONFIG.cloud.shade (0.85 since
-// 2026-12-02; it was the smoke's, SX's V1 FAINT 0.28, and before that 0.34 inside an outline of 0.62, then 0.28 inside one of 0.35).
+// when there was one), the noise's blocks in cells (the fog's 2 and 6) and its weights. The shade is CONFIG.cloud.shade (0.71 since
+// 2026-12-13, 0.85 from 2026-12-02; it was the smoke's, SX's V1 FAINT 0.28, and before that 0.34 inside an outline of 0.62, then 0.28 inside one of 0.35).
 const LOOK = Object.freeze({ front: 0.06, blocks: [2, 6], noise: [0.26, 0.1], drift: 9 });
 
 let buf = null;

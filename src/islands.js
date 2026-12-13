@@ -52,7 +52,8 @@ export const ISLANDS = Object.freeze({
 // The look: CONFIG.island's ink, the '░' at `shade` and the outline at `edge` (SX's I2 BRIGHT of sheet 763, 2026-12-03, the edge fog's lilac
 // brighter), the lobes at `scale` (his MID: ISLANDS.radius as it is). The sheet's others were I1 FOG (the edge fog's own 0.28 and 0.35),
 // I3 VIOLET (a purple, OKLCH 0.62 / 0.15 / 305) and I4 ROUND (I2 with its front frayed a third as much); SMALL 0.75 and LARGE 1.4.
-export const ISLAND_LOOK = Object.freeze({ code: 'I2', name: 'BRIGHT', ...CONFIG.island, scale: 1 });
+// Since 2026-12-13 its strengths are SX's C QUIET of sheet 874 (CONFIG.island has the numbers): I2's look, quieter.
+export const ISLAND_LOOK = Object.freeze({ code: 'I2', name: 'QUIET', ...CONFIG.island, scale: 1 });
 
 const NONE = Object.freeze([]);
 const W = SECTOR_SIZE.width, H = SECTOR_SIZE.height;

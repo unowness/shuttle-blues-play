@@ -39,7 +39,10 @@ export const ROCK_EDGE = 0.7;
 // 762, labs/graphics/sketches/space-clouds-sheet/): the '░' in a slate of its own, `fillInk` (OKLCH 0.66, chroma 0.045, hue 245, the
 // outline's hue a little lighter than its lit half), at `fill` 0.8: 4.0:1 on black through SPAWN SOFT, over the lit edge's 3.2 (it was
 // the shaded half's ink at 0.6, 1.6:1). The outline is as it was.
-export const ROCK_INKS = Object.freeze({ lit: '#788897', shade: '#4E667C', edge: 0.75, fillInk: '#7C96AC', fill: 0.8 });
+// Then quieter (SX, 2026-12-13: «Мне не нравится ... яркость света на астероидах ... нужно более тихие сведенные оттенки»; his pick C
+// QUIET on sheet 874, labs/graphics/sketches/space-quiet-sheet/): the same `fillInk` at `fill` 0.57, 2.5:1 on black, between the shaded
+// half's 2.0 and the lit half's 3.2 (it was 4.0 at 0.8, over both).
+export const ROCK_INKS = Object.freeze({ lit: '#788897', shade: '#4E667C', edge: 0.75, fillInk: '#7C96AC', fill: 0.57 });
 
 // The inside of a rock: lit from the upper left like the planets (CONFIG.planet.light), on a ball. From 2026-10-01 its
 // dark side was shaded in the structure blue, '▒' where darkest and '░' in the half-light (SX, of
