@@ -1,21 +1,20 @@
-// The first flight's keys in the top left corner (SX, 2026-10-21: «давай до того как пользователь открыл первую станцию и начал в нее
-// вкладывать деньги, то вот эти пункты управления компактно написаны в левом верхнем углу», with his marks on the controls list: thrust,
-// reverse, turn, brake, fire, jump, trick, the map, the pilot card and the way home). Shown while the opening has not had the pilot's first
-// money in its ruin (src/opening.js beforeFirstMoney) and the ruins' tracker shows nothing (SX, 2026-10-22, on a screenshot with RELAY 12 at
-// 0 % under the keys: «уже появилась шкала восстановления станции, но управление не пропало. Должно уже пропасть»), under MODERN where the
-// stations being built hang later (hud-modern.js: the tracker's corner) and over SCOOTY JR.'s handlebar alike; the rows the bindings table has for the mode and the hull
-// (src/controls.js starterRows: SCOOTY JR. neither fires nor drifts). Each row's keys as the interface's column buttons draw theirs (the
-// keycap, its letter in the secondary ink) flush right on one axis, the words after it in the buttons' hint ink, a row (UI.row) apart, the
-// first row on the top line of the interface (hud-modern.js modernLines keyRowT), the widest row's first cap on MODERN's side margin.
-// A legend, not buttons: the caps answer no click (clicks.js unnoted). Presentation only: nothing here is read by the world.
+// The first flight's keys (SX, 2026-10-21: «давай до того как пользователь открыл первую станцию и начал в нее вкладывать деньги, то вот
+// эти пункты управления компактно написаны в левом верхнем углу», with his marks on the controls list: thrust, reverse, turn, brake, fire,
+// jump, trick, the map, the pilot card and the way home). Shown while the opening has not had the pilot's first money in its ruin
+// (src/opening.js beforeFirstMoney) and the ruins' tracker shows nothing (SX, 2026-10-22: «уже появилась шкала восстановления станции, но
+// управление не пропало. Должно уже пропасть»), where the stations being built hang later; the rows the bindings table has for the mode and
+// the hull (src/controls.js starterRows: SCOOTY JR. neither fires nor drifts). Since SX, 2026-12-13 a table in the top right corner under
+// the wallet («копилку, инструкцию по управлению справа наверх ... сделай какой-то табличкой, знаешь, более конвенционально»): see
+// STARTER_TABLE. A legend, not buttons: the caps answer no click (clicks.js unnoted). Presentation only: nothing here is read by the world.
 import { ROLES } from '../../src/roles.js';
 import { UI, uiMetrics } from '../../src/uiGrid.js';
 import { starterRows } from '../../src/controls.js';
 import { beforeFirstMoney } from '../../src/opening.js';
-import { keycap, haloText, KEYCAP_PAD, KEYCAP_RISE } from './ui-parts.js';
+import { keycap, haloText, KEYCAP_PAD } from './ui-parts.js';
 import { unnoted } from './clicks.js';
 import { keyTokens } from './swiss.js';
 import { modernLines, MODERN } from './hud-modern.js';
+import { radioSize } from './radio.js';
 import { tr } from '../../src/lang.js';
 
 export const starterKeysShown = (world, tracker = null) => beforeFirstMoney(world) && !tracker?.rows.length;
@@ -33,24 +32,40 @@ function capsWidth(r, tokens) {
 }
 const cellWidth = (r, cell) => { const t = keyTokens(cell); return t ? capsWidth(r, t) : len(String(cell).trim()) * r.cellW; };
 
+// The table (SX, 2026-12-13: «инструкцию по управлению ... сделай какой-то табличкой, знаешь, более конвенционально», and to the top right):
+// a framed plate under the wallet's row, flush right on MODERN's side margin, at least as wide as the radio; its heading CONTROLS on a
+// rule; a row each, the action's words on the left in the hint ink and its keys flush right as the column buttons draw theirs, a hairline
+// between two rows. (A free list of caps and words in the top left corner until then.)
+export const STARTER_TABLE = Object.freeze({ padX: 10, padY: 8, row: UI.row + 6, heading: 'CONTROLS' });
 // The list for `scheme` (src/controls.js SCHEMES), the hull's `can` and the keys' `steering`. Returns the box it takes.
 export function drawStarterKeys(r, { scheme, can = null, steering = 'tank' }) {
   // (Their words in the pilot's language, src/lang.js tr; a key's letters as they are.)
   const rows = starterRows(scheme, can, steering).map(([cell, words]) => [keyTokens(cell) ? cell : tr(String(cell)), tr(words)]);
   if (!rows.length) return null;
-  const { textY } = uiMetrics(r), L = modernLines(r), top = L.keyRowT;
-  const axis = MODERN.side + Math.max(...rows.map(([cell]) => cellWidth(r, cell)));
-  let right = axis;
-  unnoted(() => rows.forEach(([cell, words], i) => {
-    const y = Math.round(top + i * UI.row + textY), tokens = keyTokens(cell);
-    if (tokens) {
-      let x = axis - capsWidth(r, tokens) + KEYCAP_PAD;
-      for (const t of tokens) x = keycap(r, t, x, y, CAP) + KEYCAP_PAD;
-    } else haloText(r, String(cell).trim(), axis - cellWidth(r, cell), y, ROLES.textSecondary);
-    const at = axis + r.cellW;
-    haloText(r, words, at, y, ROLES.textHint);
-    right = Math.max(right, at + len(words) * r.cellW);
-  }));
-  const y0 = Math.round(top + textY) - KEYCAP_RISE;
-  return { x: MODERN.side - KEYCAP_PAD, y: y0, w: right - MODERN.side + KEYCAP_PAD, h: (rows.length - 1) * UI.row + r.cellH + KEYCAP_RISE + 1 };
+  const T = STARTER_TABLE, m = uiMetrics(r), L = modernLines(r), cw = r.cellW, head = tr(T.heading);
+  const keysW = Math.max(...rows.map(([cell]) => cellWidth(r, cell))), wordsW = Math.max(len(head), ...rows.map(([, w]) => len(w))) * cw;
+  const w = Math.round(Math.max(radioSize(r).w, 2 * T.padX + wordsW + 2 * cw + keysW));
+  const x = Math.round(r.width - MODERN.side - w), y = Math.round(L.keyRowT + L.ink.bottom + MODERN.c);
+  const h = Math.round(2 * T.padY + T.row * (rows.length + 1));
+  const ctx = r.ctx, line = (x0, y0, x1, y1, ink) => { ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); };
+  ctx.save(); ctx.lineWidth = 1;
+  ctx.fillStyle = ROLES.backing; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = ROLES.structure; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  const rowY = (i) => y + T.padY + (i + 1) * T.row;       // the top of row i (the heading is row -1)
+  line(x + 0.5, Math.round(rowY(0)) + 0.5, x + w - 0.5, Math.round(rowY(0)) + 0.5, ROLES.structure);
+  for (let i = 1; i < rows.length; i++) line(x + T.padX, Math.round(rowY(i)) + 0.5, x + w - T.padX, Math.round(rowY(i)) + 0.5, ROLES.shadow);
+  ctx.restore();
+  const textAt = (top) => Math.round(top + (T.row - UI.row) / 2 + m.textY);
+  unnoted(() => {
+    haloText(r, head, x + T.padX - m.capLeft, textAt(rowY(-1)), ROLES.textSecondary);
+    rows.forEach(([cell, words], i) => {
+      const ty = textAt(rowY(i)), tokens = keyTokens(cell), right = x + w - T.padX;
+      haloText(r, words, x + T.padX - m.capLeft, ty, ROLES.textHint);
+      if (tokens) {
+        let kx = right - capsWidth(r, tokens) + KEYCAP_PAD;
+        for (const t of tokens) kx = keycap(r, t, kx, ty, CAP) + KEYCAP_PAD;
+      } else haloText(r, String(cell).trim(), right - cellWidth(r, cell), ty, ROLES.textSecondary);
+    });
+  });
+  return { x, y, w, h };
 }

@@ -13,13 +13,14 @@
 //   The gauges: as wide as the bottom notch stands at its words' height, S past the notches' line, rows of cubes as tall as the notch's line,
 //     no line of their own: HULL and FUEL beside the top notch, RET and THR (from a zero mark at its middle) and SPD beside the bottom one;
 //     each its word at its outer end and its number by the notch (THR and SPD by it); in colour sections.
-//   The stations being built (tracker.js, its rows hanging down: each its bar, S, its words, C to the next) in the top left corner under
-//     their B row, as wide as the radio, down to C over the radio; the radio (radio.js drawRadioModern) in the bottom left corner, its T
-//     row under it, flush left; the locator (locator.js drawModernScope, round or square) in the bottom right corner, its M row and the
-//     wallet under it, its legend's rows over it while shown; the quests in the top right corner under their R row, flush right and
-//     mirrored, where the charm hung on a reel until SX, 2026-12-13: «убери шармы ... Вместо шармов квеста повесь в верхний угол» (over the
-//     radio until then). (The bottom's corners the other way round, the locator left and the radio and the quests right and flush right,
-//     until SX, 2026-10-19: «отзеркалил интерфейс в нижней части».)
+//   The quests in the top left corner under their R row, flush left (SX, 2026-12-13: «квесты надо налево наверх, а копилку, инструкцию по
+//     управлению справа наверх»; top right for a day, where the charm had hung, and over the radio before that); the top right corner, as
+//     wide as the radio: the wallet at the right end of the top line, the stations being built (tracker.js, its rows hanging down: each its
+//     bar, S, its words, C to the next) under their B row at its left end, down to C over the locator, or the first flight's keys there
+//     while nothing is being built (starter-keys.js); the radio (radio.js drawRadioModern) in the bottom left corner, its T row under it,
+//     flush left; the locator (locator.js drawModernScope, round or square) in the bottom right corner, its M row under it, its legend's
+//     rows over it while shown. (The bottom's corners the other way round, the locator left and the radio and the quests right and flush
+//     right, until SX, 2026-10-19: «отзеркалил интерфейс в нижней части».)
 //
 // It breaks as the deck did (SX: «новый интерфейс тоже как бы ломаться должен ... Вниз отрывается брелок, падает под квесты. Куда-то в бок
 // экрана улетает, в зависимости от того, поворачиваем мы или нет ... локатор тоже внешний край ломается с внутренним ... при столкновениях
@@ -249,9 +250,7 @@ function breakWalls(ctx, n, level, seed) {
 // The modern interface this frame. `game` the page's parts (its renderer's context under the page's shake), `args`: `given` what the
 // opening has given (src/opening.js interfaceGiven), `brake` and `lamp` the brake's state and the heavy hit's warning, `speed`, `maxSpeed`,
 // `input` the controls the world was stepped with (thrust, retro), `now` the page's seconds, `scopeArgs` the locator's (its flags, quests,
-// task), `markedIds`, `bearingOf`, `pointer`, `attached` (the keys hold the quest list), `focusId`, `level` the wear's step, `starterRows` the
-// rows of the first flight's keys standing in the top left corner (labs/graphics/starter-keys.js; the stations being built hang under them
-// meanwhile). Returns what the page keeps of it: the boxes the page lays its groups and windows by, the rim marks' area, the radio's box.
+// task), `markedIds`, `bearingOf`, `pointer`, `attached` (the keys hold the quest list), `focusId`, `level` the wear's step. Returns what the page keeps of it: the boxes the page lays its groups and windows by, the rim marks' area, the radio's box.
 export function drawModernHud(r, game, args) {
   const { world, tracker, radio, questBoard } = game, fx = game.modernFx, ui = game.interface;
   const { given, brake, lamp, speed, maxSpeed, input, now, scopeArgs, reducedMotion, level, stuntScale = null } = args;
@@ -337,7 +336,7 @@ export function drawModernHud(r, game, args) {
   }
 
   // The locator in the bottom right corner (round or square, the radio's width when square), N LEGEND (its key from the table) under its left
-  // edge and the wallet under its right one. The bottom's corners mirrored (SX, 2026-10-19: «отзеркалил интерфейс в нижней части, локатор
+  // edge. The bottom's corners mirrored (SX, 2026-10-19: «отзеркалил интерфейс в нижней части, локатор
   // справа квесты слева выровненные по левому краю (радио тоже)»); the locator stood in the bottom left until then.
   const locBox = { x: Math.round(W - X - side), y: Math.round(L.keyRowB + ink.top - S - side), w: Math.round(side), h: Math.round(side) };
   if (given.column) {
@@ -354,7 +353,6 @@ export function drawModernHud(r, game, args) {
     }
     out.column = column;
   }
-  drawWallet(r, { wallet: { x: locBox.x + locBox.w + m.capLeft - 240, y: L.keyRowB, w: 240, h: UI.row, alone: false } }, world.ledger.credits ?? 0);
 
   // The radio in the bottom left corner, its T row on the bottom line, broken where it stands as the hull goes (radio.js), and the quests
   // over it, both flush left (the quests' and the radio's places of the locator's right side, sidePlaces 'right': not mirrored).
@@ -372,38 +370,38 @@ export function drawModernHud(r, game, args) {
   if (D.at != null && D.y < H + D.R) {
     ctx.save(); ctx.translate(D.x, D.y); ctx.rotate(D.a); wheelModern(ctx, 0, 0, D.R, STILL_WHEEL, false); ctx.restore();
   }
-  // Where the quests stand: in the top right corner, where the charm hung until SX, 2026-12-13 («убери шармы ... Вместо шармов квеста
-  // повесь в верхний угол»): their R row on the top line, flush right (the plates mirrored, sidePlaces 'left'), the plates S under the
-  // row. (Over the radio in the bottom left, flush left, until then.)
-  const qr = sidePlaces(r, 'left').quests, qdx = Math.round(W - X - (qr.left + (qr.width ?? q.width))), qx = qr.x + qdx, qRow = L.keyRowT;
-  const qListTop = Math.round(qRow + ink.bottom + S);
-
-  // The stations in the top left corner under their B row, as wide as the radio, down to C over the radio.
-  const leftTop = radioArea ? radioArea.y : H - L.M;
-  // Under the first flight's keys while they stand: their last row's ink, C, then the B row's ink.
-  const keysRows = args.starterRows ?? 0, rowT = keysRows ? Math.round(L.keyRowT + (keysRows - 1) * UI.row + ink.bottom + C - ink.top) : L.keyRowT;
-  const place = { x0: X, x1: X + Wm, rowTop: rowT, ink, capH: L.capH, down: true, under: S,
-    rowsTop: Math.round(rowT + ink.bottom + C), pitch: Math.round(UI.pad + S + L.capH + C), floor: leftTop - C,
-    rowsBottom: 0, wallet: null, foot: null };
-  const stations = drawTracker(r, tracker, place);
-  if (stations) out.avoid.push(stations);
-
-  // The quests in the top right corner under their R row, mirrored.
+  // The top corners (SX, 2026-12-13: «квесты надо налево наверх, а копилку, инструкцию по управлению справа наверх»; the quests stood top
+  // right for a day, where the charm had hung, and over the radio in the bottom left before that). The quests in the top left corner under
+  // their R row on the top line, flush left; the plates S under the row.
+  const qx = q.x + dx, qRow = L.keyRowT, qListTop = Math.round(qRow + ink.bottom + S);
   if (given.quests) {
-    drawQuestBoard(r, questBoard, qx, qListTop, now, world.ledger.clock, { reducedMotion, button: null, attached: args.attached, width: qr.width,
-      focusId: args.focusId, markedIds: args.markedIds, mirror: true, bearingOf: args.bearingOf, pointer: args.pointer });
-    const head = drawColumnButton(r, { x0: qx + qr.button.inset, edge: qx + qr.button.edge, rowTop: qRow, key: keyName('nextQuest'), word: 'QUESTS', turn: 0,
-      name: 'quests:button', over: args.attached ? true : null, axis: 2 * qx + Math.round(qr.width ?? q.width) });
+    drawQuestBoard(r, questBoard, qx, qListTop, now, world.ledger.clock, { reducedMotion, button: null, attached: args.attached, width: q.width,
+      focusId: args.focusId, markedIds: args.markedIds, mirror: false, bearingOf: args.bearingOf, pointer: args.pointer });
+    const head = drawColumnButton(r, { x0: qx + q.button.inset, edge: qx + q.button.edge, rowTop: qRow, key: keyName('nextQuest'), word: 'QUESTS', turn: 0,
+      name: 'quests:button', over: args.attached ? true : null });
     questBoard.hintBox = head;
     if (questBoard.box) questBoard.box = union(questBoard.box, head);
     out.quests = questBoard.box ?? head;
     out.avoid.push(out.quests);
   }
 
-  // The marks on the rim keep inside what the corners and the notches leave: the stations and the radio on the left, the locator and
-  // the quests on the right.
-  const leftCol = Math.max(stations ? stations.x + stations.w : 0, radioArea ? radioArea.x + radioArea.w : 0);
-  const rightCol = Math.min(given.column ? locBox.x : W - X - Math.round(side), out.quests ? out.quests.x : W);
+  // The top right corner, as wide as the radio: the wallet at the right end of the top line, and the stations being built under their B
+  // row at its left end, hanging down to C over the locator (or the first flight's keys there, labs/graphics/starter-keys.js, while nothing
+  // is being built: the two never stand at once). The wallet stood under the locator's right edge until then, the stations top left.
+  const wallet = drawWallet(r, { wallet: { x: W - X + m.capLeft - 240, y: L.keyRowT, w: 240, h: UI.row, alone: false } }, world.ledger.credits ?? 0);
+  if (wallet) out.avoid.push(wallet);
+  const rightTop = out.column ? out.column.y : given.column ? locBox.y : H - L.M;
+  const place = { x0: W - X - Wm, x1: W - X, rowTop: L.keyRowT, ink, capH: L.capH, down: true, under: S,
+    rowsTop: Math.round(L.keyRowT + ink.bottom + C), pitch: Math.round(UI.pad + S + L.capH + C), floor: rightTop - C,
+    rowsBottom: 0, wallet: null, foot: null };
+  const stations = drawTracker(r, tracker, place);
+  if (stations) out.avoid.push(stations);
+  out.wallet = wallet;
+
+  // The marks on the rim keep inside what the corners and the notches leave: the quests and the radio on the left, the locator, the
+  // wallet and the stations on the right.
+  const leftCol = Math.max(out.quests ? out.quests.x + out.quests.w : 0, radioArea ? radioArea.x + radioArea.w : 0);
+  const rightCol = Math.min(given.column ? locBox.x : W - X - Math.round(side), stations ? stations.x : W, W - X - Wm);
   out.area = { x0: leftCol + UI.vector.space, x1: rightCol - L.M, y0: h.y + BAR.outer / 2 + UI.vector.group, y1: floorB - BAR.outer / 2 - UI.vector.group };
   out.locator = given.column ? locBox : null;
   out.stations = stations;

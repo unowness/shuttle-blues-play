@@ -58,7 +58,7 @@ import { stepCursor, drawCursor, cursorSleep } from './cursor.js';
 import { cornerTile } from './ui-parts.js';
 import { drawHelmet } from './helmet.js';
 import { drawModernHud, wearNotch, stepModernFx } from './hud-modern.js';
-import { drawStarterKeys, starterKeysShown, starterKeysRows } from './starter-keys.js';
+import { drawStarterKeys, starterKeysShown } from './starter-keys.js';
 import { fitWorldLayer, inWorld } from '../../src/zoom.js';
 
 // Whether the last frame's interface drew the jump's scale (the helmet's notch: LEGACY's deck, MODERN's top notch once the deck is given; never
@@ -697,7 +697,6 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
         scopeArgs: { flags: scopeArgs.flags, quests: scopeArgs.quests, task: scopeArgs.task }, reducedMotion: feedback.reducedMotion,
         level: damageLevel(world.ship.alive ? world.hull : 0, world.hullMax), attached: keyFocus.holdsArrows(), focusId: notices.focusedQuestId(),
         markedIds: markedIds(), pointer: screens.anyScreen() ? null : pointer,
-        starterRows: starter ? starterKeysRows(starter.scheme, starter.can, starter.steering) : 0,
         bearingOf: (q) => { const way = courseOf(questNavigation(world, q)); return way ? Math.atan2(way.dy, way.dx) : null; } }));
       ui.locatorArea = modernOut.column;
     }
@@ -718,7 +717,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // its own shadow, the scale of a jump or a drift in its floor (stunt-fx.js scaleOf); the task's line in the notch is the banners'
     // (steady, drawWindows).
     if (hudLayout?.deck) group('helmet', renderer, (r) => drawHelmet(r, notices.notch(r), stuntScale));
-    // The first flight's keys in the top left corner, until the pilot's first money goes into the ruin (labs/graphics/starter-keys.js);
+    // The first flight's keys as a table in the top right corner, until the pilot's first money goes into the ruin (labs/graphics/starter-keys.js);
     // the marks and the windows keep off them.
     if (starter) {
       const keys = group('starter', renderer, (r) => drawStarterKeys(r, starter));
