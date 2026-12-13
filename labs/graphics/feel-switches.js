@@ -49,6 +49,9 @@
 //                                      (src/world.js, src/encounters.js, src/hits.js); the muzzle's flash and the camera's recoil at
 //                                      their heavy size whatever the pulse (labs/graphics/pulse.js `heavy`)
 //   ?gun=single|twin|spread SHOTS     the gun SHOTS fires (src/feelConfig.js guns; the pilot card's GUN row steps it in flight)
+//   ?rockhard=stone|off|heavy ROCKS   how hard a rock is to the hull (src/feelConfig.js rockHard, the world's `rockHard`): STONE (the
+//                                      game's, SX's of 2026-12-13) eight times as heavy and gripping the hull's slide; `off` the rocks
+//                                      before; HEAVY three times as heavy
 //   ?tricks=off           TRICKS       the stomp: the brake pressed in the air lands the hull at once, its landing a ring that throws
 //                                      what is near, the hull diving under the ground and springing out faster (src/trick.js);
 //                                      the dive drawn (labs/graphics/stunt-fx.js airLook)
@@ -74,8 +77,8 @@
 // Not built: round 3's BREATH (the world's pace slowed at the hardest blows, `?breath=`): the nearest kin of the hold SX threw out.
 // Cut: RUSH's camera climbing with the speed; flown headless, each of its steps read as a jump of the whole picture (CONFIG.camera.rush).
 //
-//   ?feel=1|2             the deck     [ and ] in flight: the game as it flies, and the feel before the rounds (FEEL_DECK, at the
-//                                      file's end); `?feel=2` opens the page on BEFORE
+//   ?feel=1|2             the deck     [ and ] in flight: the game as it flies, and its rocks before STONE (FEEL_DECK, at the
+//                                      file's end); `?feel=2` opens the page on SOFT ROCKS
 //
 // Two things are called a feel here: `game.feel` is the deck's state (which step is flown, its plate); `world.feel` is the four
 // groups' switches.
@@ -141,6 +144,8 @@ export const FEEL_SWITCHES = Object.freeze([
   // SHOTS' gun (CONFIG.feel.guns; SX, 2026-12-13), the one the pilot card's GUN row steps: a link's start, which no step of the deck
   // names, so the deck leaves it where the card put it.
   row('gun', 'SHOTS', [...CONFIG.feel.guns.order], (v, game, world) => { world.gun = v; }),
+  // How hard a rock is to the hull (CONFIG.feel.rockHard; SX, 2026-12-13: «пожестче ... Хотя, может, и нет»): `off` today's rocks.
+  row('rockhard', 'ROCKS', ['stone', 'off', 'heavy'], (v, game, world) => { world.rockHard = v === 'off' ? null : v; }),
   row('tricks', 'TRICKS', ['on', 'off'], (v, game, world) => { world.feel.tricks = v === 'on'; lendSigns(game, world); }),
   row('meets', 'MEETS', ['on', 'off'], (v, game, world) => { world.feel.meets = v === 'on'; lendSigns(game, world); }),
   // Round 3's IMPACT and CAMERA, the page's (the knock's level and the sound's lab number; the camera's look and the dust's streak).
@@ -219,14 +224,15 @@ export function readFeelSwitches(game, world, params = null) {
 // MID between, and RUSH: «SOFT берем», and of the set, «Да, вносим». So the game flies the set (the rows' first values), and the
 // deck is the game as it flies and the feel before the rounds, the one SX knew on 2026-12-12, to feel what changed. The switches
 // stay, by link, and a next round's steps go here.
+// Then, flying the game (2026-12-13): «Что-то немножко мне столкновение с камнями не нравится. Мне кажется, они пожестче должны быть.
+// Хотя, может, и нет». So the deck is the game and two harder rocks, HEAVY and STONE (`rockhard`); BEFORE (the feel of 2026-12-12)
+// left it, SX's notes on it taken. He flew it and took STONE («Stone»): the game's now, and the deck the game and the rocks before.
 export const FEEL_BASE = Object.freeze({});
-const BEFORE = { camlead: '0', pulse: 'off', turnstop: '16', towcarry: '0', hardfrom: '0',
-  rocks: 'off', shots: 'off', tricks: 'off', meets: 'off', impact: 'off', cam: 'off' };
 const feel = (name, adds, says, lane, pirates = []) => Object.freeze({ name, adds: Object.freeze(adds), values: Object.freeze({ ...FEEL_BASE, ...adds }),
   says: Object.freeze(says), staging: Object.freeze({ lane, pirates: Object.freeze(pirates) }) });
 export const FEEL_DECK = Object.freeze([
   feel('GAME', {}, ['THE GAME AS IT FLIES NOW', 'THE THREE ROUNDS AS YOU PICKED THEM'], 'rocks', ['brute', 'maw']),
-  feel('BEFORE', BEFORE, ['THE FEEL BEFORE THE ROUNDS', 'AS THE GAME FLEW ON DECEMBER 12'], 'rocks', ['brute', 'maw']),
+  feel('SOFT ROCKS', { rockhard: 'off' }, ['THE ROCKS BEFORE STONE', 'A SMALL ONE FLIES OFF LIKE A BALL'], 'rocks'),
 ]);
 // The switches the deck flies: each is set at every step, to the step's value or to the game's own. One no step names (the body, the
 // drift's hop) is left as the link asked.

@@ -15,6 +15,22 @@ export const FEEL = Object.freeze({
   // costs the whole of `CONFIG.asteroid.ram.loss` (a smaller rock costs in proportion); `shatter` u/s: the closing speed at which a
   // thrown rock breaks the lighter of two; `live` s: how long a rock counts as thrown (Asteroid.shovedAt).
   rocks: Object.freeze({ unit: 60, spin: 0.004, spinMost: 3, ramRadius: 130, shatter: 220, live: 3 }),
+  // How hard a rock is to the hull, beside ROCKS' own (SX, 2026-12-13, having flown it in the game: «Что-то немножко мне столкновение с
+  // камнями не нравится. Мне кажется, они пожестче должны быть. Хотя, может, и нет»). Two answers, flown on the lab's deck beside
+  // the rocks before (`world.rockHard`, the lab's `?rockhard=`); SX flew them and took STONE («Stone»), the game's: `mass` times every rock's mass against the hull
+  // (ROCKS' (radius / unit)^2; a rock against a rock keeps its own, the shares being the same), and `grip` the share of the hull's slide
+  // along the rock a blow takes off it (the hull scrapes rather than glances; never more than the blow's own impulse).
+  // HEAVY: a rock three times as heavy, so a small one no longer flies off like a ball and the hull stops on a large one. STONE: eight
+  // times, nearly a wall, and gripping, so even a glancing blow costs the hull a third of its way along the rock.
+  rockHard: Object.freeze({
+    heavy: Object.freeze({ name: 'HEAVY', mass: 3, grip: 0 }),
+    // `harm`: STONE's blow paid by the rock's size (SX, taking it: «нО от размера зависит вес и урон, сильно опасный урон именно от
+    // камней не делай»): the hull's rule's points (CONFIG.hull) times radius / `full` u, never under `least`, never over 1, so no rock
+    // costs more than every rock did before, and a small one half (0.35 at first; SX, «Между мелким и средним»: the small one's blow
+    // raised to between what the small and the middle one cost). Whether a blow breaks the rock is still the whole rule's
+    // (CONFIG.asteroid.bump.ram), by the speed alone.
+    stone: Object.freeze({ name: 'STONE', mass: 8, grip: 0.35, harm: Object.freeze({ full: 130, least: 0.5 }) }),
+  }),
   // SHOTS, the shot has weight: `recoil` u/s taken off the hull against its nose by each bolt; `knock` u/s given along the bolt to a
   // body of the hull's mass (a pirate: over its mass); a rock broken by the pilot's bolt is split across the bolt's line, its pieces
   // sent `carry` u/s along the bolt and `fan` u/s to its two sides, each laid `gap` u clear of the line.

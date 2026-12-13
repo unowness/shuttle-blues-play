@@ -82,7 +82,7 @@ export function heavyHitAhead(world, { braking = false } = {}) {
       const ax = a.x + a.vx * t, ay = a.y + a.vy * t, dx = topo.dx(x, ax), dy = topo.dy(y, ay), dist = hypot2(dx, dy);
       if (dist >= a.radius + r || dist < 1e-6) continue;
       const nx = dx / dist, ny = dy / dist, closing = -((vx - a.vx) * nx + (vy - a.vy) * ny);
-      if (closing > 0) { hit = { kind: 'rock', closing, damage: world.rockDamage(closing), x: ax + nx * a.radius, y: ay + ny * a.radius, id: a }; break; }
+      if (closing > 0) { hit = { kind: 'rock', closing, damage: world.rockDamage(closing, a), x: ax + nx * a.radius, y: ay + ny * a.radius, id: a }; break; }
     }
     if (!hit) {
       for (const st of world.stations) {

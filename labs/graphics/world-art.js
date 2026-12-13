@@ -12,6 +12,7 @@ import { keptDraw } from '../../src/grade.js';
 import { ROLES } from '../../src/roles.js';
 import { createShipMotion, stepShipMotion, drawShipMotion, glassDraws, bankDraws, wingFlip, WING_GLYPHS, MOTION_INKS } from './ship-motion.js';
 import { scrambledPlaces, slotOfCell } from './ship-scramble.js';
+import { dentOf } from './hull-dents.js';
 import { stepBrokenSmoke, drawBrokenSmoke } from './broken-ship.js';
 import { BLOCK_TONES, planetTones, ROCK_EDGE, ROCK_INKS, ROCK_LIT, ROCK_SHADE, SHADE_GAP, ROCK_RELIEF } from './art-tones.js';
 import { stationLook, stationCells, lookOrigin, LOOK_SCALE, MAX_CELLS } from './station-art.js';
@@ -398,6 +399,7 @@ export function shipAlpha(invuln, { docked = false, reducedMotion = false } = {}
 // `options.braking`: the brake held, as the scale reads it (labs/graphics/flight-frame.js): a drawing with a brake pose (ships/modern.json
 // `brake`, src/asciiModel.js brakeFrame) is drawn in it. Its side of a turn darkens from the nose back, each row's outermost glyph
 // (ship-motion.js bankDraws), and in reverse its wings take their brake pose (wingFlip).
+// `options.dents`: the hull dented where it was struck (labs/graphics/hull-dents.js), each dented cell drawn out of line.
 // `options.scramble`: the ship back from a wreck, mixed ({ plan, u }, labs/graphics/ship-scramble.js): each cell drawn at its piece's place,
 // whole and steady (no blink) while it is; or the first leg's damaged shuttle (labs/graphics/broken-ship.js), its pieces also turned by the
 // plan's `turn`.
@@ -416,7 +418,7 @@ export const drawPilotShip = keptDraw(function drawPilotShip(r, ship, sx, sy, mo
   const model = ship.model;
   const m = ship.metrics || ship.measureDrawing(r.cellW, r.cellH);
   const a = ship.facing, ca = Math.cos(a), sa = Math.sin(a);
-  const mix = options.scramble ?? null, places = mix ? scrambledPlaces(mix.plan, mix.u) : null;
+  const mix = options.scramble ?? null, places = mix ? scrambledPlaces(mix.plan, mix.u) : null, dents = options.dents ?? null;
   const alpha = (mix ? 1 : shipAlpha(ship.invuln, options)) * (options.shade ?? 1);
   const glassAlpha = alpha / Math.max(0.01, options.brake ?? 1);
   // A paint (src/paint.js) gives each part its ink, the front arcs theirs, the
@@ -431,14 +433,16 @@ export const drawPilotShip = keptDraw(function drawPilotShip(r, ship, sx, sy, mo
   for (const c of cells) {
     if (belly && isGlass(c)) continue;
     const slot = places ? slotOfCell(mix.plan, c) : -1;
-    const lx = (slot >= 0 ? places[slot].x : c.x) * m.w, ly = (slot >= 0 ? places[slot].y : c.y) * m.h;
+    // A dent (labs/graphics/hull-dents.js): the cell out of line where the hull was struck; none under a mix, which draws its own.
+    const dent = !mix && dents ? dentOf(dents, c) : null;
+    const lx = ((slot >= 0 ? places[slot].x : c.x) + (dent ? dent.dx : 0)) * m.w, ly = ((slot >= 0 ? places[slot].y : c.y) + (dent ? dent.dy : 0)) * m.h;
     const x = sx + lx * ca - ly * sa, y = sy + lx * sa + ly * ca;
     const base = bellyInk(paintedHull(paint, c, burning) ?? ink(c.color), belly);
     const cellAlpha = isGlass(c) ? glassAlpha : alpha;
     const wing = WING_GLYPHS.has(c.ch);
     const ch = wing && pose !== model.brakeFrame ? wingFlip(motion, model, c) : c.ch;
     const draws = bankDraws(motion, cells, c, base) ?? glassDraws(motion, c, base, inks);
-    const turn = slot >= 0 && mix.plan.turn ? mix.plan.turn[slot] : 0;
+    const turn = (slot >= 0 && mix.plan.turn ? mix.plan.turn[slot] : 0) + (dent ? dent.turn : 0);
     for (const d of draws) r.glyphRot(ch, x, y, a + turn, d.ink, cellAlpha * d.alpha, model.scale);
   }
   drawShipMotion(r, motion, model, sx, sy, a, model.scale, inks, model.baseScale ?? model.scale);
@@ -1040,11 +1044,11 @@ export function createWorldPresentation(world, settings) {
   // The pilot's ship's painter (airDrawn's `draw`), made once: the renderer it paints on (`paintOn`, set as the ship is drawn; the
   // painter is called within that draw, never after it) and its options are kept and rewritten, so nothing is made a frame.
   let paintOn = null;
-  const PAINT = { docked: false, reducedMotion: false, shade: 1, brake: 1, braking: false, scramble: null };
+  const PAINT = { docked: false, reducedMotion: false, shade: 1, brake: 1, braking: false, scramble: null, dents: null };
   const paint = (ship, x, y) => {
     const inks = flownShipInks(world, ship.thrusting || ship.retroing);
     PAINT.docked = !!world.docked; PAINT.reducedMotion = api.reducedMotion; PAINT.shade = api.shipShade; PAINT.brake = api.shipShade;
-    PAINT.braking = api.shipBraking; PAINT.scramble = api.shipScramble;
+    PAINT.braking = api.shipBraking; PAINT.scramble = api.shipScramble; PAINT.dents = api.shipDents;
     drawPilotShip(paintOn, ship, x, y, motion, inks.ink, inks.paint, PAINT);
   };
   attach(world.ship, function (r, sx, sy) {
@@ -1165,6 +1169,8 @@ export function createWorldPresentation(world, settings) {
     // Set by the page each frame: the ship back from a wreck, mixed (labs/graphics/respawn-fx.js scrambleOf), or the first leg's damaged
     // shuttle (labs/graphics/broken-ship.js brokenMix), or null.
     shipScramble: null,
+    // Set by the page: the hull's dents (labs/graphics/hull-dents.js), or null (none worn).
+    shipDents: null,
     // Set by the page each frame: the damaged shuttle's smoke ({ state, style }, labs/graphics/broken-ship.js), or null.
     shipSmoke: null,
     // Set by the page: FL3 PULSE's level (labs/graphics/pulse.js), and told back to it: the thrusts the exhaust has seen begin from nothing.

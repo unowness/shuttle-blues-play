@@ -19,6 +19,7 @@ import { stepTracker } from './tracker.js';
 import { COCKPIT_FX, damageLevel, wearCockpit, shakeOffset, drawPieces, steerLight, mendCockpit, crackShape, drawCracked } from './cockpit-fx.js';
 import { keepFrame, startRespawn, respawning, handsOff, drawReboot, drawRisingShip, scrambleOf } from './respawn-fx.js';
 import { createBrokenShip, brokenMix, BROKEN, BROKEN_LOOKS, BROKEN_SMOKES } from './broken-ship.js';
+import { createDents, noteDents, DENTS, DENT_LOOKS } from './hull-dents.js';
 import { shuttleDamaged } from '../../src/opening.js';
 import { drawContextPlates, shipOverPlate, hullHalf } from './context.js';
 import { selectedTask, markedQuests, markShown, boardQuests, followPickedCargo } from '../../src/tasks.js';
@@ -76,6 +77,12 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   const asked = (key, table, fallback) => table[String(game.pageParams?.get?.(key) ?? '').toUpperCase()] ?? table[fallback];
   const broken = createBrokenShip(), brokenLook = asked('broken', BROKEN_LOOKS, BROKEN.look);
   const brokenSmoke = { state: broken, style: asked('smoke', BROKEN_SMOKES, BROKEN.smoke) };
+  // The hull dented where it was struck (labs/graphics/hull-dents.js), in the look the game wears (SX's BENT); the lab's
+  // `?dents=turned|off` wears another or none (the contact sheet's variants of 2026-12-13).
+  const dentAsked = game.GAME ? '' : String(game.pageParams?.get?.('dents') ?? '').toLowerCase();
+  const dentLook = dentAsked === 'off' ? null : DENT_LOOKS[dentAsked] ?? DENT_LOOKS[DENTS.look] ?? null;
+  const dents = createDents(dentLook);
+  presentation.shipDents = dentLook ? dents : null;
 
   function updateShipScale(dt) {
     const ship = world.ship;
@@ -422,6 +429,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
   function stepEvents(rawDt) {
     // The frame's events as the radio hears them, before the notices drain them.
     listenRadio(radio, world.events, pageTime());
+    noteDents(dents, world, world.events);
     notices.handleEvents();
     // The quests come and ended as the radio hears them (a wave in yellow, green or red: SX, 2026-10-08), at the board's own time.
     const boardNow = pageTime();

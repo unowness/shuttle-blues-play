@@ -103,8 +103,10 @@ export function shipContacts(world) {
       if (dist > touch) continue;
       const nx = dist > 1e-6 ? dx / dist : 1, ny = dist > 1e-6 ? dy / dist : 0;
       const closing = -((ship.vx - a.vx) * nx + (ship.vy - a.vy) * ny);
-      const blow = landed ? world.impactDamage(Math.max(closing, speedOn(a.vx, a.vy)), 'rock', true) : world.rockDamage(closing);
-      world.damageShip(blow, 'asteroid', { obstacle: { x: a.x, y: a.y, r: a.radius }, ...(landed ? { landed } : null) });
+      // (What the hull pays is the rock's own price, by its size under STONE; whether it breaks, the whole rule's.)
+      const struck = landed ? Math.max(closing, speedOn(a.vx, a.vy)) : closing;
+      const blow = landed ? world.impactDamage(struck, 'rock', true) : world.rockDamage(struck);
+      world.damageShip(world.rockDamage(struck, a, landed), 'asteroid', { obstacle: { x: a.x, y: a.y, r: a.radius }, ...(landed ? { landed } : null) });
       if (!ship.alive) return;
       if (blow >= CONFIG.asteroid.bump.ram.breaks) world.ramAsteroid(ai, nx, ny, closing);
       else world.bumpShip(a, nx, ny, closing, touch);

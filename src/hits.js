@@ -9,7 +9,7 @@ import { WRAP } from './topology.js';
 import { shipContacts, impulse, hullKnock } from './contact.js';
 import { absorbShot } from './encounters.js';
 import { knockDroid } from './droids.js';
-import { chipHull } from './debris.js';
+import { chipHull, blowSide } from './debris.js';
 
 // The one public entry point for anything that costs hull points -- today
 // only a rock, later a pirate hit. Self-contained: it honours the ship's
@@ -31,9 +31,11 @@ export function damageShip(world, amount, cause = 'impact', detail = {}) {
   const { obstacle = null, at = null, ...fields } = detail;
   world.hull = clamp(world.hull - amount, 0, world.hullMax);
   world.hullGrace = CONFIG.hull.grace;
+  // `toward`: the blow's bearing from the hull's middle, radians in the world (the side it fell on: the page's dents read it).
+  const side = blowSide(world, at ?? obstacle);
   world.emit('shipDamaged', {
     sectorId: world.sector.id, x: ship.x, y: ship.y,
-    amount: before - world.hull, cause, hull: world.hull, ...fields,
+    amount: before - world.hull, cause, hull: world.hull, ...fields, toward: Math.atan2(side.y, side.x),
   });
   if (world.hull <= 0) world.wreckShip(cause, obstacle);
   else chipHull(world, before - world.hull, at);
@@ -58,19 +60,23 @@ export function bumpShip(world, rock, nx, ny, closing, touch) {
   ship.x = rock.x + nx * touch;
   ship.y = rock.y + ny * touch;
   if (closing > 0 && world.feel.rocks) {
-    const F = CONFIG.feel.rocks, m = rock.moored ? Infinity : (rock.radius / F.unit) ** 2;
+    // A harder rock (CONFIG.feel.rockHard, the world's `rockHard`: the lab's until SX picks) is heavier against the hull and may grip it.
+    const F = CONFIG.feel.rocks, H = world.rockHard ? CONFIG.feel.rockHard[world.rockHard] : null;
+    const m = rock.moored ? Infinity : (rock.radius / F.unit) ** 2 * (H?.mass ?? 1);
     // The slide along the contact, (-ny, nx), taken before the impulse: what turns the rock.
     const slide = (ship.vx - rock.vx) * -ny + (ship.vy - rock.vy) * nx;
     const j = impulse(closing, m, B.restitution);
-    ship.vx += nx * j;
-    ship.vy += ny * j;
+    // The grip: an impulse against the slide, shared by the masses as the blow's is, never more than the blow's.
+    const g = H?.grip ? clamp((H.grip * slide) / (1 + 1 / m), -j, j) : 0;
+    ship.vx += nx * j + ny * g;
+    ship.vy += ny * j - nx * g;
     if (m !== Infinity) {
-      rock.vx -= (nx * j) / m;
-      rock.vy -= (ny * j) / m;
+      rock.vx -= (nx * j + ny * g) / m;
+      rock.vy -= (ny * j - nx * g) / m;
       rock.angVel += clamp((slide * F.spin) / m, -F.spinMost, F.spinMost);
       rock.shovedAt = world.time;
     }
-    hullKnock(world, nx, ny, j, 'rock');
+    hullKnock(world, nx, ny, g ? Math.hypot(j, g) : j, 'rock');
   } else if (closing > 0) {
     const back = closing * (1 + B.restitution);
     ship.vx += nx * back;

@@ -348,6 +348,10 @@ export class World {
     // SHOTS' gun (CONFIG.feel.guns, SX's of 2026-12-13): picked on the pilot card's GUN row, which stands only under SHOTS; read only
     // while SHOTS flies (the fire branch of `step`). SINGLE until the card steps it. Never saved.
     this.gun = 'single';
+    // How hard a rock is to the hull (CONFIG.feel.rockHard; SX, 2026-12-13: «они пожестче должны быть. Хотя, может, и нет», then, having
+    // flown sheet 888's deck, «Stone»): STONE, the game's; null the rocks before, `heavy` the other answer, by the lab's `?rockhard=`
+    // (labs/graphics/feel-switches.js). Read only under ROCKS (src/hits.js bumpShip). Never saved.
+    this.rockHard = 'stone';
     this.stuntHands = { jump: false, figure: false, left: false, right: false, buffered: -Infinity, by: 0 };
     this.drift = null;
     this.driftPush = null;
@@ -856,9 +860,13 @@ export class World {
     return impactPoints(closing, kind, landed);
   }
 
-  // A rock's price at a closing speed.
-  rockDamage(closing) {
-    return this.impactDamage(closing, 'rock');
+  // A rock's price at a closing speed; `rock` (with its radius) given, a harder rock's own (CONFIG.feel.rockHard `harm`: under STONE,
+  // by its size, never more than the rule's), else the rule's. `landed`: a jump's landing on it.
+  rockDamage(closing, rock = null, landed = false) {
+    const full = this.impactDamage(closing, 'rock', landed);
+    const harm = rock && this.feel.rocks && this.rockHard ? CONFIG.feel.rockHard[this.rockHard].harm : null;
+    if (!harm || full <= 0) return full;
+    return Math.max(1, Math.round(full * Math.min(1, Math.max(harm.least, rock.radius / harm.full))));
   }
 
   // What a blow costs a pirate, on its own few hit points (src/encounters.js).

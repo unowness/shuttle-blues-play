@@ -47,15 +47,20 @@ export function chipHull(world, lost, at = null) {
   }
 }
 
+// Where a blow fell, about the hull's middle (u): toward `at`, the blow's point or the thing that struck (anything with x and y), or
+// without one the side the ship was going (it hits what it flies into), or its nose. Read before the hull bounces off.
+export function blowSide(world, at = null) {
+  const ship = world.ship, speed = Math.hypot(ship.vx, ship.vy);
+  return at ? world.delta(at.x, at.y, ship.x, ship.y)
+    : speed > 1 ? { x: (ship.vx / speed) * ship.drawnReach, y: (ship.vy / speed) * ship.drawnReach }
+      : { x: Math.cos(ship.facing) * ship.drawnReach, y: Math.sin(ship.facing) * ship.drawnReach };
+}
+
 function chipOnce(world, at) {
   const ship = world.ship, P = CONFIG.ship.chip, B = CONFIG.asteroid.bump, fx = world.rng('fx');
   const cells = ship.debris();
   if (!cells.length) return;
-  // Where the blow fell, about the hull's middle: the blow's point, or the side the ship was going.
-  const speed = Math.hypot(ship.vx, ship.vy);
-  const d = at ? world.delta(at.x, at.y, ship.x, ship.y)
-    : speed > 1 ? { x: (ship.vx / speed) * ship.drawnReach, y: (ship.vy / speed) * ship.drawnReach }
-      : { x: Math.cos(ship.facing) * ship.drawnReach, y: Math.sin(ship.facing) * ship.drawnReach };
+  const d = blowSide(world, at);
   const n = Math.min(cells.length, P.parts[0] + Math.floor(fx() * (P.parts[1] - P.parts[0] + 1)));
   // `n` of the twice as many cells nearest the blow, drawn: the side it fell on, never the same few every time.
   const near = cells.map((c) => ({ c, g: Math.hypot(c.dx - d.x, c.dy - d.y) })).sort((a, b) => a.g - b.g).slice(0, 2 * n).map((e) => e.c);

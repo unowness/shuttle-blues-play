@@ -38,7 +38,7 @@ export const EVENTS = Object.freeze({
   // CONFIG.feel.meets.from up. By 'shot', the pilot's bolt: the bolt's way and the speed it gave (a pirate's knock, a shot rock's
   // pieces' carry). By 'rock', a thrown rock that broke the lighter of two (src/field.js): the thrown one's way, their closing speed.
   knocked: E('sectorId x y nx ny speed what by'),
-  shipDamaged: E('sectorId x y amount cause hull landed'),
+  shipDamaged: E('sectorId x y amount cause hull landed toward'),
   shipWrecked: E('sectorId cause strandedContract returnedContract returnedId returnedTo lostAgain returned', 'wrecked'),
   rescueCharged: E('cost paid hull fuel credits sectorId x y', 'rescue'),
   fuelLow: E('fuel'),
