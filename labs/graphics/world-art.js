@@ -435,7 +435,10 @@ export const drawPilotShip = keptDraw(function drawPilotShip(r, ship, sx, sy, mo
     const slot = places ? slotOfCell(mix.plan, c) : -1;
     // A dent (labs/graphics/hull-dents.js): the cell out of line where the hull was struck; none under a mix, which draws its own.
     const dent = !mix && dents ? dentOf(dents, c) : null;
-    const lx = ((slot >= 0 ? places[slot].x : c.x) + (dent ? dent.dx : 0)) * m.w, ly = ((slot >= 0 ? places[slot].y : c.y) + (dent ? dent.dy : 0)) * m.h;
+    // (The damaged shuttle's bent corner, labs/graphics/broken-ship.js BENT_CORNER, pushed out of the body.)
+    const bent = slot >= 0 ? mix.plan.nudge?.[slot] : null;
+    const lx = ((slot >= 0 ? places[slot].x : c.x) + (dent ? dent.dx : 0) + (bent ? bent.dx : 0)) * m.w;
+    const ly = ((slot >= 0 ? places[slot].y : c.y) + (dent ? dent.dy : 0) + (bent ? bent.dy : 0)) * m.h;
     const x = sx + lx * ca - ly * sa, y = sy + lx * sa + ly * ca;
     const base = bellyInk(paintedHull(paint, c, burning) ?? ink(c.color), belly);
     const cellAlpha = isGlass(c) ? glassAlpha : alpha;

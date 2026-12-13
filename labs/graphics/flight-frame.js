@@ -685,7 +685,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     const stuntScale = world.stunts ? scaleOf(stuntFx, { reducedMotion: feedback.reducedMotion }) : null;
     // The first flight's keys (labs/graphics/starter-keys.js), drawn after the interface; their rows are what the stations being built hang under.
     const starter = (modern || scooter) && starterKeysShown(world, tracker)
-      ? { scheme: schemes.scheme(), can: world.ship.params().can, steering: game.steering?.mode } : null;
+      ? { scheme: schemes.scheme(), can: world.ship.params().can, steering: game.steering?.mode, held: game.input?.down ?? null } : null;
     if (modern) {
       const F = MODERN_FX_ARGS;
       F.share = world.ship.alive && world.hullMax > 0 ? world.hull / world.hullMax : 0; F.angle = world.ship.angle; F.dt = rawDt;
@@ -720,7 +720,7 @@ export function createFlightFrame(game, page, { saves, diagnostics, respawnFx, f
     // The first flight's keys as a table in the top right corner, until the pilot's first money goes into the ruin (labs/graphics/starter-keys.js);
     // the marks and the windows keep off them.
     if (starter) {
-      const keys = group('starter', renderer, (r) => drawStarterKeys(r, starter));
+      const keys = group('starter', renderer, (r) => drawStarterKeys(r, starter, modernOut?.corner ?? null));
       if (keys && hudLayout?.avoid) hudLayout.avoid.push(keys);
     }
     // The wallet stands from the first frame (SX, 2026-10-06: «сейчас нет индикатора монет нигде»): since 2026-10-08 on the deck's left

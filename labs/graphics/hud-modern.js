@@ -256,7 +256,7 @@ export function drawModernHud(r, game, args) {
   const { given, brake, lamp, speed, maxSpeed, input, now, scopeArgs, reducedMotion, level, stuntScale = null } = args;
   const ctx = r.ctx, W = r.width, H = r.height, mid = W / 2, cw = r.cellW, m = uiMetrics(r), L = modernLines(r), ink = L.ink, S = MODERN.s, C = MODERN.c;
   const X = MODERN.side;
-  const out = { modern: true, deck: false, notch: !!given.deck, column: null, quests: null, radioArea: null, avoid: [], area: null, wheelAt: null };
+  const out = { modern: true, deck: false, notch: !!given.deck, column: null, quests: null, radioArea: null, avoid: [], area: null, wheelAt: null, corner: null };
 
   // The notches: the top one round the task's line (helmet.js, its floor and row in NOTCH_MODE), the bottom one round BRAKES.
   const h = game.notices.notch(r);
@@ -385,10 +385,14 @@ export function drawModernHud(r, game, args) {
     out.avoid.push(out.quests);
   }
 
-  // The top right corner, as wide as the radio: the wallet at the right end of the top line, and the stations being built under their B
-  // row at its left end, hanging down to C over the locator (or the first flight's keys there, labs/graphics/starter-keys.js, while nothing
-  // is being built: the two never stand at once). The wallet stood under the locator's right edge until then, the stations top left.
-  const wallet = drawWallet(r, { wallet: { x: W - X + m.capLeft - 240, y: L.keyRowT, w: 240, h: UI.row, alone: false } }, world.ledger.credits ?? 0);
+  // The top right corner, as wide as the radio: the stations being built under their B row at its left end, hanging down to C over the
+  // locator (or the first flight's keys there, labs/graphics/starter-keys.js, the same way: their row, their rows under it; the two never
+  // stand at once). The wallet stood at the right end of this row for a day, under the locator's right edge before, the stations top left.
+  // The wallet beside the fuel (SX, 2026-12-13: «деньги надо куда-то перенести», under the first flight's keys, the corner's own logic for
+  // the column under it; and 2026-10-08, of the deck: «деньги перенес бы рядом с топливом»): under FUEL, a row down, its end on the word's.
+  const fuelEnd = at.fuel.x + gw + m.capLeft;
+  const wallet = drawWallet(r, { wallet: { x: Math.round(fuelEnd - 240), y: Math.round(L.textT - m.textY + UI.row + S), w: 240, h: UI.row, alone: false } },
+    world.ledger.credits ?? 0);
   if (wallet) out.avoid.push(wallet);
   const rightTop = out.column ? out.column.y : given.column ? locBox.y : H - L.M;
   const place = { x0: W - X - Wm, x1: W - X, rowTop: L.keyRowT, ink, capH: L.capH, down: true, under: S,
@@ -397,6 +401,8 @@ export function drawModernHud(r, game, args) {
   const stations = drawTracker(r, tracker, place);
   if (stations) out.avoid.push(stations);
   out.wallet = wallet;
+  // Where the first flight's keys hang (labs/graphics/starter-keys.js), as the stations do.
+  out.corner = { x0: place.x0, x1: place.x1, rowTop: place.rowTop, rowsTop: place.rowsTop, floor: place.floor };
 
   // The marks on the rim keep inside what the corners and the notches leave: the quests and the radio on the left, the locator, the
   // wallet and the stations on the right.

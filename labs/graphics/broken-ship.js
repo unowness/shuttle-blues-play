@@ -17,6 +17,7 @@
 // The styles (BROKEN_LOOKS, BROKEN_SMOKES) are the variants of the contact sheet of 2026-12-12; the game wears BROKEN.look and BROKEN.smoke.
 import { mulberry32 } from '../../src/util.js';
 import { scramblePlan } from './ship-scramble.js';
+import { WING_GLYPHS } from './ship-motion.js';
 
 export const BROKEN_LOOKS = Object.freeze({
   B1: Object.freeze({ code: 'B1', name: 'TURNED', turned: [2, 2, 2, 2], swaps: 0, rattle: null }),
@@ -39,6 +40,11 @@ export const BROKEN_SMOKES = Object.freeze({
 export const BROKEN = Object.freeze({ look: 'B1', smoke: 'S3', seed: 2026 });
 
 const QUARTER_TURNS = Object.freeze([Math.PI / 2, Math.PI, -Math.PI / 2]);
+// A rounded corner of the hull damaged is bent, not turned (SX, 2026-12-13, of the nose's two corners turned into «ᒧᒪ»: «Вот это не
+// нравится, ты можешь подставлять другие символы»; a corner with an arm gone or a speck for it read as letters too, «Π», «rj»): as a dent
+// of D1 BENT (labs/graphics/hull-dents.js), tilted up to `tilt` rad and pushed up to `push` of a cell, each its own way, so the body reads
+// crumpled and no two corners make a figure.
+export const BENT_CORNER = Object.freeze({ glyphs: new Set(['╭', '╮', '╰', '╯']), tilt: 0.26, push: 0.13 });
 // Glyphs a turn leaves as they were (or nearly): never picked to be turned.
 const ROUND = new Set([' ', '·', '•', 'o', 'O', '0', '@', '#', '+', '*', '█', '░', '▒', '▓', '=', '-', '|', '║', '═', 'X', 'x']);
 
@@ -53,6 +59,7 @@ export function brokenPlan(cells, look = BROKEN_LOOKS[BROKEN.look], seed = BROKE
   const kept = new Set();
   const rows = new Map();
   cells.forEach((c, i) => { if (!rows.has(c.y)) rows.set(c.y, []); rows.get(c.y).push(i); });
+  const bottom = Math.max(...ys);
   for (const [y, list] of rows) {
     list.sort((a, b) => cells[a].x - cells[b].x);
     kept.add(list[0]); kept.add(list[list.length - 1]);
@@ -60,15 +67,33 @@ export function brokenPlan(cells, look = BROKEN_LOOKS[BROKEN.look], seed = BROKE
       const mid = list.filter((i) => Math.abs(cells[i].x - midX) <= 1);
       for (const i of mid) kept.add(i);
     }
+    // The wings and the tail stay whole too (SX, 2026-12-13, of the first leg: «одно крыло вывернуто и иногда глючит ... рассинхронно»:
+    // a wing's root turned, the tail's legs turned, read as a glitch, not as damage): the tail row, and in a wing's row (WING_GLYPHS, the
+    // wings' tips) the cell next to each tip. What is turned is the hull's own body (MODERN's ╭ ╮ ╰ ╯), the same cells in every pose.
+    if (y === bottom) for (const i of list) kept.add(i);
+    list.forEach((i, k) => {
+      if (!WING_GLYPHS.has(cells[i].ch)) return;
+      if (k > 0) kept.add(list[k - 1]);
+      if (k < list.length - 1) kept.add(list[k + 1]);
+    });
   }
   const quarterOf = (c) => (c.y < midY ? 0 : 2) + (c.x < midX ? 0 : 1);
   const free = (i) => !kept.has(i) && cells[i].ch && cells[i].ch !== ' ';
   const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const turn = new Float32Array(n), used = new Set();
-  // Each quarter's turned pieces (TL, TR, BL, BR).
+  // Each quarter's turned pieces (TL, TR, BL, BR); a rounded corner of the body bent instead (BENT_CORNER).
+  const nudge = Array.from({ length: n }, () => null);
   for (let q = 0; q < 4; q++) {
     const pick = shuffle(cells.map((c, i) => i).filter((i) => free(i) && quarterOf(cells[i]) === q && !ROUND.has(cells[i].ch)));
-    for (const i of pick.slice(0, look.turned[q] ?? 0)) { turn[i] = QUARTER_TURNS[Math.floor(rng() * QUARTER_TURNS.length)]; used.add(i); }
+    for (const i of pick.slice(0, look.turned[q] ?? 0)) {
+      if (BENT_CORNER.glyphs.has(cells[i].ch)) {
+        // (Each its own way, by the drawing's seed: a symmetric bend read as a shape of its own, «( )».)
+        const way = rng() * Math.PI * 2, k = 0.5 + rng() * 0.5;
+        turn[i] = BENT_CORNER.tilt * k * (rng() < 0.5 ? -1 : 1);
+        nudge[i] = { dx: Math.cos(way) * BENT_CORNER.push * k, dy: Math.sin(way) * BENT_CORNER.push * k };
+      } else turn[i] = QUARTER_TURNS[Math.floor(rng() * QUARTER_TURNS.length)];
+      used.add(i);
+    }
   }
   // The swaps: neighbours, neither kept nor turned, apart from each other, different glyphs (a swap of two alike shows nothing).
   const edges = [];
@@ -84,6 +109,7 @@ export function brokenPlan(cells, look = BROKEN_LOOKS[BROKEN.look], seed = BROKE
   }
   plan.rounds = [round];
   plan.turn = turn;
+  plan.nudge = nudge;
   plan.base = Float32Array.from(turn);
   plan.wrong = used.size;
   return plan;
