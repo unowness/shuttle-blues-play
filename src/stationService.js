@@ -23,6 +23,10 @@ import { deliverRows } from './delivery.js';
 //   brokenActions    a broken station's menu: a cargo bound to it, UNDOCK, REPAIR STATION, INFO
 //   repairStation    the broken station's price paid, and it works again; a worn one's pro rata, and the wear is gone
 
+// REPAIR STATION's keycap framed in red, as a quest's row is in its ink (src/menus.js rowTones; SX, 2026-10-15: «цифра в диалоговом окне
+// "починить станцию" должна быть в красную рамку обращена, по типу как квест»), broken or only worn.
+const REPAIR_TONE = 'red';
+
 // The rows a docked station's menu lists after UNDOCK: its fuel, its hull repair (a garage's whole, a freight hub's patch), its coffee.
 export function serviceActions(world, station) {
   const kind = workingKind(world.ledger, station);
@@ -178,7 +182,7 @@ export function brokenActions(world, station) {
   if (world.docked === station.id) actions.push({ label: 'UNDOCK', run: () => world.undock(station) });
   const cost = world.ledger.broken.get(station.id);
   const short = world.ledger.credits < cost;
-  actions.push({ label: `REPAIR STATION ${formatCR(cost)} CR`, disabled: short,
+  actions.push({ label: `REPAIR STATION ${formatCR(cost)} CR`, disabled: short, tone: REPAIR_TONE,
     note: short ? `NEED ${formatCR(cost)} CR, HAVE ${formatCR(world.ledger.credits)}` : null, run: () => world.repairStation(station) });
   actions.push({ label: 'INFO', run: () => world.logStation(station) });
   return actions;
@@ -226,7 +230,7 @@ const wornCost = (world, station) => Math.ceil(stationBill(stationDefById(statio
 // The row of a docked station worn by hard blows (not yet broken): the repair, cleared wear and all.
 function wornAction(world, station) {
   const cost = wornCost(world, station), short = world.ledger.credits < cost;
-  return { label: `REPAIR STATION ${formatCR(cost)} CR`, disabled: short,
+  return { label: `REPAIR STATION ${formatCR(cost)} CR`, disabled: short, tone: REPAIR_TONE,
     note: short ? `NEED ${formatCR(cost)} CR, HAVE ${formatCR(world.ledger.credits)}` : `${Math.round(100 * world.ledger.wear.get(station.id))}% WORN`,
     run: () => world.repairStation(station) };
 }

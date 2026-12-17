@@ -751,8 +751,10 @@ export class World {
         // The shot has weight (the flight's feel's SHOTS): each bolt takes `recoil` u/s off the hull against its nose, a volley its
         // bolts' worth. In a jump the course's length is the jump's own speed (`air.v0`, src/trick.js stepAir), so the recoil's part
         // along the course is taken off that, in either sign, and its part across turns the course: a bolt weighs the same in the air
-        // as on the ground (the physics director's consult 2, ruling 1: reports/2026-12-13-feel-expressive/consult-2.md).
-        const recoil = CONFIG.feel.shots.recoil * gun.bolts, cx = Math.cos(ship.angle), cy = Math.sin(ship.angle);
+        // as on the ground (the physics director's consult 2, ruling 1: reports/2026-12-13-feel-expressive/consult-2.md). On an empty tank
+        // it weighs nothing (SX, S3·B of sheet 1017, 2026-12-17): the limp engine is so weak that held fire cancelled it, TWIN's flew the
+        // hull backward under W, and fired astern TWIN outran the engine (852 u/s at 20 s against 700).
+        const recoil = this.fuel > 0 ? CONFIG.feel.shots.recoil * gun.bolts : 0, cx = Math.cos(ship.angle), cy = Math.sin(ship.angle);
         const sp = Math.hypot(ship.vx, ship.vy);
         if (this.air && sp > 1e-6) this.air.v0 = Math.max(0, this.air.v0 - ((cx * ship.vx + cy * ship.vy) / sp) * recoil);
         ship.vx -= cx * recoil;
