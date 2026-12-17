@@ -404,10 +404,12 @@ export const CONFIG = {
     // berth's middle, which is where the stone ends, `width` cells either side there, `widen` more per row).
     // A ship beside or above the rock would be drawn in through it. `start`: rows under the berth of a place at rest in the bay (src/home.js bayPose).
     bay: { top: 3, width: 6, widen: 0.9, deep: 7, wide: 2.4, start: 7 },
-    // Where a new game starts, u from the garage's middle, nose up (src/home.js startPose; SX, 2026-12-12: HOME in the screen's upper right): left
-    // of the greenhouse's side by its width and more, and further left than the garage's menu reach (CONFIG.station.interactRadius), so the
-    // first W, straight up, passes HOME without its window coming (at 560 it came after 100 u).
-    start: [-700, 330],
+    // Where a new game starts, u from the garage's middle, nose up (src/home.js startPose): HOME on the screen's right, whole under the first
+    // flight's keys (labs/graphics/starter-keys.js; SX, 2026-12-17: «перенеси дом просто вниз», «давай чуть пониже его»; in the upper right,
+    // 330 u up, from 2026-12-12, the keys' table over it since the 13th). Further left than the garage's menu reach
+    // (CONFIG.station.interactRadius), so the first W, straight up, passes HOME without its window coming (at 560 it came after 100 u), and
+    // within that reach's band (CONFIG.interaction.exitTolerance, 731.6 u), so HOME's distance mark is not written over its drawing at rest.
+    start: [-685, -200],
   },
 
   cargo: {

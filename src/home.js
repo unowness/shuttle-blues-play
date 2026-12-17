@@ -117,9 +117,10 @@ export function bayPose(station) {
 }
 // Where a new game's ship stands (SX, 2026-12-12: «Нам надо, чтобы мы были при старте игры рядом с домом ... чтобы он был в правом верхнем углу
 // дом. Но самолетик должен смотреть как бы наверх. То есть, да, чтобы пользователь, когда начал лететь, он нажал сразу W и полетел вперед»):
-// at rest `CONFIG.home.start` u from the garage's middle (down and to the left of it, unturned by its float), nose up the screen, so HOME stands
-// in the screen's upper right and the first W flies the ship up past the greenhouse's side. Out of the garage's menu reach: its window does
-// not stand over the start's. Until then it stood in the bay (bayPose), nose down the screen (SX, 2026-10-09, for the scooter).
+// at rest `CONFIG.home.start` u from the garage's middle (to the left of it and up, unturned by its float), nose up the screen, so HOME
+// stands on the screen's right under the first flight's keys (SX, 2026-12-17: «перенеси дом просто вниз»; in the upper right, under their
+// words, until then) and the first W flies the ship up and away from it. Out of the garage's menu reach: its window does not stand over the
+// start's. Until 2026-12-12 it stood in the bay (bayPose), nose down the screen (SX, 2026-10-09, for the scooter).
 export function startPose(station) {
   const [dx, dy] = CONFIG.home.start;
   return { x: station.x + dx, y: station.y + dy, angle: -Math.PI / 2 };
